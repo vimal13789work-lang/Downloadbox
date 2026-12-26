@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: downloadbox-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PUBLIC_URL
+        value: https://download.privacy360.online
+      - key: CORS_ORIGINS
+        value: https://download.privacy360.online
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: TRUST_PROXY_HEADERS
+        value: "1"
+      - key: JOB_TTL_SECONDS
+        value: "1800"
+      - key: MAX_ACTIVE_JOBS
+        value: "6"
+      - key: ENABLE_API_DOCS
+        value: "0"

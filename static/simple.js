@@ -1,20 +1,26 @@
 /* ==========================================================================
    Downloadbox Simple Mode — 3 Steps Only:
    1. Paste URL  2. Choose MP3 or Video  3. Click Download
-   Everything else (metadata, quality, playlist detection, clipboard, server/
-   browser fallback) is handled automatically.
+   Reads optional custom backend URL (dbx_api_base_v1) for Cloudflare Pages
+   frontends connected to a FastAPI backend (Render, VPS, or Tunnel).
    ========================================================================== */
 (() => {
   "use strict";
 
+  const API_BASE_KEY = "dbx_api_base_v1";
   const $ = (id) => document.getElementById(id);
 
   const state = {
     format: "mp3", // "mp3" | "mp4"
-    serverAvailable: null, // null = checking, true = FastAPI, false = static Cloudflare Pages
+    apiBase: (localStorage.getItem(API_BASE_KEY) || "").trim().replace(/\/+$/, ""),
+    serverAvailable: null, // null = checking, true = FastAPI ready, false = static-only
     busy: false,
     pollTimer: null,
   };
+
+  function apiUrl(path) {
+    return `${state.apiBase}${path}`;
+  }
 
   function toast(msg) {
     const t = $("toast");
@@ -96,11 +102,15 @@
 
   async function detectBackend() {
     try {
-      const res = await fetch("/api/health", { cache: "no-store" });
+      const res = await fetch(apiUrl("/api/health"), {
+        cache: "no-store",
+        credentials: "include",
+      });
       state.serverAvailable = res.ok;
     } catch {
       state.serverAvailable = false;
     }
+    return state.serverAvailable;
   }
 
   async function fetchPreview(url) {
@@ -120,13 +130,14 @@
     const ready = job.status === "done" || job.status === "partial";
     const failed = job.status === "failed";
     box.hidden = false;
+    const dlHref = apiUrl(`/api/jobs/${encodeURIComponent(job.job_id)}/download`);
 
     if (ready) {
       box.innerHTML = `
         <div class="simple-res-card is-ready">
           <div class="simple-res-title">✓ Ready — ${escapeHtml(job.output_file_name || job.bundle_name)}</div>
           <p class="simple-res-sub">Your ${job.is_zip ? "ZIP archive" : job.format.toUpperCase()} download has started automatically.</p>
-          <a class="btn btn-dark btn-sm" href="/api/jobs/${encodeURIComponent(job.job_id)}/download" download>Download again</a>
+          <a class="btn btn-dark btn-sm" href="${escapeHtml(dlHref)}" download>Download again</a>
         </div>`;
     } else if (failed) {
       box.innerHTML = `<div class="simple-res-error">${escapeHtml(job.error || "Download failed. Please check the URL and try again.")}</div>`;
@@ -147,9 +158,10 @@
     box.hidden = false;
     box.innerHTML = `<div class="simple-res-card"><div class="simple-res-title">Fetching video details…</div><div class="progress-track"><div class="progress-fill" style="width:15%"></div></div></div>`;
 
-    const inspRes = await fetch("/api/inspect", {
+    const inspRes = await fetch(apiUrl("/api/inspect"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ url, mode: "auto" }),
     });
     const insp = await inspRes.json().catch(() => ({}));
@@ -158,9 +170,10 @@
     const items = (insp.items || []).filter((i) => i.is_available);
     if (!items.length) throw new Error("No downloadable videos found at that link.");
 
-    const jobRes = await fetch("/api/jobs", {
+    const jobRes = await fetch(apiUrl("/api/jobs"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({
         items: items.map((i) => ({ id: i.id, title: i.title, url: i.url, channel: i.channel, upload_date: i.upload_date })),
         format: state.format,
@@ -178,7 +191,9 @@
     clearInterval(state.pollTimer);
     state.pollTimer = setInterval(async () => {
       try {
-        const r = await fetch(`/api/jobs/${encodeURIComponent(job.job_id)}`);
+        const r = await fetch(apiUrl(`/api/jobs/${encodeURIComponent(job.job_id)}`), {
+          credentials: "include",
+        });
         if (!r.ok) return;
         const cur = await r.json();
         renderServerProgress(cur);
@@ -186,7 +201,7 @@
           clearInterval(state.pollTimer);
           setBusy(false, "Download");
           const a = document.createElement("a");
-          a.href = `/api/jobs/${encodeURIComponent(cur.job_id)}/download`;
+          a.href = apiUrl(`/api/jobs/${encodeURIComponent(cur.job_id)}/download`);
           a.download = cur.output_file_name || "";
           document.body.appendChild(a);
           a.click();
@@ -202,22 +217,12 @@
     }, 1000);
   }
 
-  async function runBrowserFlow(url) {
-    setBusy(true, "Preparing…");
-    const cmd = buildAutoCommand(url, state.format);
-    const [preview] = await Promise.all([
-      fetchPreview(url),
-      navigator.clipboard?.writeText(cmd).catch(() => {}),
-    ]);
+  async function renderNoBackendCard(url) {
+    setBusy(true, "Checking…");
+    const preview = await fetchPreview(url);
     setBusy(false, "Download");
 
-    // Sync command to advanced builder silently too
-    const advInp = $("cmd-urls-input");
-    if (advInp) {
-      advInp.value = url;
-      advInp.dispatchEvent(new Event("input"));
-    }
-
+    const cmd = buildAutoCommand(url, state.format);
     const win = isWindows();
     const scriptExt = win ? "bat" : "sh";
     const installCmd = win ? "winget install yt-dlp.yt-dlp Gyan.FFmpeg" : "brew install yt-dlp ffmpeg";
@@ -225,39 +230,68 @@
       ? `<img src="${escapeHtml(preview.thumbnail_url)}" alt="" class="simple-res-thumb" />`
       : "";
     const titleText = preview?.title || (/list=/i.test(url) ? "YouTube Playlist" : "YouTube Video");
+
     const box = $("simple-result");
     box.hidden = false;
     box.innerHTML = `
-      <div class="simple-res-card is-ready">
+      <div class="simple-res-card">
         <div class="simple-res-head">
           ${thumbHtml}
           <div style="min-width:0;flex:1">
-            <div class="simple-res-title">✓ Ready — ${escapeHtml(titleText)}</div>
+            <div class="simple-res-title">Connect backend for direct ${escapeHtml(state.format.toUpperCase())} download</div>
             <p class="simple-res-sub">
-              ${escapeHtml(state.format.toUpperCase())} command copied! Paste it in your ${win ? "Terminal / PowerShell" : "Terminal"} to download directly on your device (100% free).
+              Cloudflare Pages cannot download directly from YouTube (no server). Paste your backend URL below (Render Free, VPS, or local Tunnel) to enable 1-click browser downloads for <strong>${escapeHtml(titleText)}</strong>.
             </p>
           </div>
         </div>
-        <pre class="cmd-box mono" style="max-height:110px">${escapeHtml(cmd)}</pre>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="btn btn-dark btn-sm" id="simple-copy-again">Copy command</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="simple-save-script">Save .${scriptExt} file</button>
-          <span class="simple-install-hint">First time? Run: <code class="mono" id="simple-install-code" title="Click to copy">${escapeHtml(installCmd)}</code></span>
-        </div>
+        <form id="simple-connect-form" style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="url" id="simple-api-input" class="tool-input mono" style="flex:1;min-width:200px;height:38px"
+                 value="${escapeHtml(state.apiBase)}" placeholder="https://your-downloadbox-api.onrender.com" required />
+          <button type="submit" class="btn btn-primary btn-sm">Connect &amp; Download</button>
+        </form>
+        <details style="margin-top:2px">
+          <summary style="cursor:pointer;font-size:0.78rem;color:var(--ink-muted);font-weight:600">Or run locally with yt-dlp command</summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+            <pre class="cmd-box mono" style="max-height:95px">${escapeHtml(cmd)}</pre>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn btn-secondary btn-xs" id="simple-copy-again">Copy command</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="simple-save-script">Save .${scriptExt}</button>
+              <span class="simple-install-hint">Install once: <code class="mono" id="simple-install-code">${escapeHtml(installCmd)}</code></span>
+            </div>
+          </div>
+        </details>
       </div>`;
 
+    $("simple-connect-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const val = ($("simple-api-input").value || "").trim().replace(/\/+$/, "");
+      if (!val.startsWith("http")) return showSimpleError("Backend URL must start with https:// or http://");
+      state.apiBase = val;
+      localStorage.setItem(API_BASE_KEY, val);
+      const ok = await detectBackend();
+      if (!ok) {
+        showSimpleError(`Could not reach ${val}/api/health. Check that the backend is running and CORS allows this domain.`);
+        return;
+      }
+      toast("Backend connected! Starting download…");
+      try {
+        await runServerFlow(url);
+      } catch (err) {
+        setBusy(false, "Download");
+        showSimpleError(err.message || "Download failed.");
+      }
+    });
+
     $("simple-copy-again").addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(cmd); toast("Command copied!"); } catch { toast("Select and copy the command above."); }
+      try { await navigator.clipboard.writeText(cmd); toast("Command copied!"); } catch { toast("Copy manually from the box above."); }
     });
     $("simple-save-script").addEventListener("click", () => {
       const content = win ? `@echo off\r\n${cmd}\r\npause\r\n` : `#!/usr/bin/env bash\nset -e\n${cmd}\n`;
       triggerBlob(new Blob([content], { type: "text/plain;charset=utf-8" }), `download-${state.format}.${scriptExt}`);
-      toast(`Saved download-${state.format}.${scriptExt}`);
     });
     $("simple-install-code").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(installCmd); toast("Install command copied!"); } catch {}
     });
-    toast("Copied! Paste in Terminal to download.");
   }
 
   async function handleDownload(ev) {
@@ -272,9 +306,9 @@
     }
 
     try {
-      if (state.serverAvailable === null) await detectBackend();
-      if (state.serverAvailable) await runServerFlow(clean);
-      else await runBrowserFlow(clean);
+      const ok = await detectBackend();
+      if (ok) await runServerFlow(clean);
+      else await renderNoBackendCard(clean);
     } catch (err) {
       setBusy(false, "Download");
       showSimpleError(err.message || "Something went wrong. Please try again.");
@@ -291,10 +325,18 @@
   }
 
   function initSimpleMode() {
-    const card = $("simple-card");
-    if (!card) return;
+    if (!$("simple-card")) return;
 
     document.body.classList.add("is-simple-mode");
+
+    // Allow ?api=https://... deep link to wire backend in 1 click
+    const params = new URLSearchParams(location.search);
+    const apiParam = (params.get("api") || "").trim().replace(/\/+$/, "");
+    if (apiParam.startsWith("http")) {
+      state.apiBase = apiParam;
+      localStorage.setItem(API_BASE_KEY, apiParam);
+    }
+
     detectBackend();
 
     $("simple-form").addEventListener("submit", handleDownload);
@@ -315,7 +357,6 @@
       }
     });
 
-    // Toggle full advanced suite cleanly on demand
     const advBtn = $("toggle-full-suite-btn");
     if (advBtn) {
       advBtn.addEventListener("click", () => {
@@ -326,7 +367,6 @@
           ? "Back to simple downloader ▴"
           : "Need offline converter or advanced options? ▾";
         if (showingSimple) {
-          // Ensure the appropriate advanced panel is visible
           if (state.serverAvailable) $("inspect-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
           else {
             const sv = $("serverless-section");
@@ -336,8 +376,7 @@
       });
     }
 
-    // Handle ?url= deep link in simple mode too
-    const shared = new URLSearchParams(location.search).get("url");
+    const shared = params.get("url");
     if (shared && cleanYouTubeUrl(shared)) {
       $("simple-url-input").value = shared;
     }

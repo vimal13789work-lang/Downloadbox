@@ -13,6 +13,7 @@ from typing import Literal, Optional
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -56,6 +57,14 @@ TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "1").strip() == "1"
 INSPECT_RATE_LIMIT = int(os.environ.get("INSPECT_RATE_LIMIT", "25"))
 JOB_RATE_LIMIT = int(os.environ.get("JOB_RATE_LIMIT", "12"))
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "https://download.privacy360.online").rstrip("/")
+CORS_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.environ.get("CORS_ORIGINS", PUBLIC_URL).split(",")
+    if o.strip()
+]
+COOKIE_SAMESITE = os.environ.get("COOKIE_SAMESITE", "lax").strip().lower()
+if COOKIE_SAMESITE not in ("lax", "strict", "none"):
+    COOKIE_SAMESITE = "lax"
 DOCS_ENABLED = os.environ.get("ENABLE_API_DOCS", "0").strip() == "1"
 
 
@@ -97,6 +106,16 @@ app = FastAPI(
     openapi_url="/openapi.json" if DOCS_ENABLED else None,
 )
 
+if CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type"],
+        expose_headers=["Content-Disposition"],
+    )
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -131,8 +150,8 @@ def _get_or_create_session_id(request: Request, response: Response) -> str:
         value=sid,
         max_age=SESSION_COOKIE_MAX_AGE,
         httponly=True,
-        samesite="lax",
-        secure=_is_https(request),
+        samesite=COOKIE_SAMESITE,
+        secure=True if COOKIE_SAMESITE == "none" else _is_https(request),
         path="/",
     )
     return sid

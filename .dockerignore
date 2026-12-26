@@ -6,3 +6,7 @@ __pycache__
 *.pyc
 .DS_Store
 *.log
+.env
+.env.*
+cookies.txt
+*.cookies.txt

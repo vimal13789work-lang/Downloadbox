@@ -1,8 +1,8 @@
 # Downloadbox
 
-A clean, local web app to download **complete YouTube playlists**, **selective videos**, or **single links** in **MP3**, **WAV**, or **MP4**.
+A clean, privacy-focused web app to download **complete YouTube playlists**, **selective videos**, or **single links** in **MP3**, **WAV**, or **MP4**.
 
-Powered by **FastAPI**, **yt-dlp**, **ffmpeg**, and a zero-build vanilla HTML/CSS/JS interface.
+Configured for hosting at **https://download.privacy360.online** and powered by **FastAPI**, **yt-dlp**, **ffmpeg**, and a zero-build vanilla HTML/CSS/JS interface.
 
 ## Features
 
@@ -13,53 +13,83 @@ Powered by **FastAPI**, **yt-dlp**, **ffmpeg**, and a zero-build vanilla HTML/CS
   - **WAV** — Uncompressed PCM audio (`44.1 kHz`, 16-bit stereo).
   - **MP4** — Merged video + audio with selectable quality (`Best available`, `1080p`, `720p`, `480p`, `360p`).
 - **Smart Packaging** — Single videos download directly; multi-video selections automatically bundle into a clean `.zip` archive while also allowing per-track downloads.
-- **Live Queue & Progress** — Track overall and per-video download progress, speed, and ETA in real time, with job cancellation and cleanup.
+- **Built for Public Hosting** — Anonymous `HttpOnly` session cookies isolate each visitor's download queue and files with zero login required, sliding-window per-IP rate limits prevent abuse, security headers (`HSTS`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`) are enabled, and temporary files auto-expire after 1 hour.
 
-## Requirements
+## Hosting on `download.privacy360.online`
 
-- **Python 3.10+**
-- **ffmpeg** (required for MP3/WAV conversion and MP4 video+audio merging)
+### Option A: Docker Compose + Caddy (automatic HTTPS)
 
-## Quick Start
+1. Point your DNS **A** (and optional **AAAA**) record for `download.privacy360.online` to your server's IP.
+2. Start Downloadbox with Caddy for automatic Let's Encrypt TLS:
+
+```bash
+docker compose --profile caddy up -d --build
+```
+
+### Option B: Docker Compose + Nginx / Cloudflare Tunnel
+
+```bash
+docker compose up -d --build
+```
+
+The container binds to `127.0.0.1:8000` by default:
+- **Nginx:** Copy [deploy/nginx.conf](deploy/nginx.conf) to `/etc/nginx/sites-available/download.privacy360.online`, symlink to `sites-enabled`, reload Nginx, and issue TLS with `sudo certbot --nginx -d download.privacy360.online`.
+- **Cloudflare Tunnel:** Route `download.privacy360.online` → `http://127.0.0.1:8000`.
+
+### Important note about YouTube on VPS / cloud IPs
+
+YouTube frequently rate-limits or triggers bot checks (`HTTP 403` / *"Sign in to confirm you're not a bot"*) on datacenter IPs. If that happens on your server:
+1. Export a Netscape-format `cookies.txt` file from a browser session (ideally a dedicated account).
+2. Mount it into the container (see the commented lines in [docker-compose.yml](docker-compose.yml)) and set `YTDLP_COOKIES_FILE=/app/cookies/cookies.txt`.
+3. Rebuild periodically (`docker compose build --no-cache`) to keep `yt-dlp` up to date with YouTube changes.
+
+## Local Development
 
 ```bash
 chmod +x run.sh
 ./run.sh
 ```
 
-Then open **http://localhost:8000** in your browser.
-
-### Manual Setup
+Or manually:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### Docker
+Open **http://localhost:8000**. Requires **Python 3.10+** and **ffmpeg**.
 
-```bash
-docker build -t downloadbox .
-docker run --rm -p 8000:8000 downloadbox
-```
+## Environment Variables
 
-### Optional Environment Variables
+See [.env.example](.env.example) for all options:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `8000` | Server port when using `./run.sh` |
-| `YTDLP_COOKIES_FILE` | *(unset)* | Path to a Netscape-format `cookies.txt` file if you need authenticated downloads or hit YouTube rate limits / bot checks |
+| `PUBLIC_URL` | `https://download.privacy360.online` | Public canonical URL |
+| `PORT` | `8000` | Server port |
+| `DOWNLOAD_DIR` | `./downloads` | Temporary download directory (auto-cleaned on startup & expiry) |
+| `TRUST_PROXY_HEADERS` | `1` | Trust `CF-Connecting-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto` from reverse proxy |
+| `JOB_TTL_SECONDS` | `3600` | Seconds before finished jobs and files are deleted |
+| `MAX_ACTIVE_JOBS` | `12` | Concurrent queued/running job limit |
+| `MAX_WORKERS` | `3` | Background download worker threads |
+| `MAX_PLAYLIST_ITEMS` | `200` | Maximum playlist entries inspected per request |
+| `INSPECT_RATE_LIMIT` | `25` | Per-IP `/api/inspect` requests per minute (`0` disables) |
+| `JOB_RATE_LIMIT` | `12` | Per-IP `POST /api/jobs` requests per minute (`0` disables) |
+| `ENABLE_API_DOCS` | `0` | Set to `1` to expose `/docs` and `/redoc` |
+| `YTDLP_COOKIES_FILE` | *(unset)* | Optional path to a Netscape `cookies.txt` file |
 
 ## API Endpoints
+
+All `/api/jobs*` endpoints are scoped to the caller's anonymous `HttpOnly` `downloadbox_sid` session cookie.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Check `yt-dlp` and `ffmpeg` availability |
 | `POST` | `/api/inspect` | Fetch metadata for a YouTube video or playlist URL |
 | `POST` | `/api/jobs` | Create a background download job |
-| `GET` | `/api/jobs` | List recent and active download jobs |
+| `GET` | `/api/jobs` | List the current session's active and recent jobs |
 | `GET` | `/api/jobs/{job_id}` | Poll live status and per-item progress |
 | `POST` | `/api/jobs/{job_id}/cancel` | Cancel an active job |
 | `DELETE` | `/api/jobs/{job_id}` | Delete a job and clean up its temporary files |

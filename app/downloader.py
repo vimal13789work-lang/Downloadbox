@@ -43,12 +43,13 @@ ALLOWED_YOUTUBE_HOSTS = {
 }
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DOWNLOAD_ROOT = BASE_DIR / "downloads"
+DOWNLOAD_ROOT = Path(os.environ.get("DOWNLOAD_DIR", str(BASE_DIR / "downloads"))).resolve()
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 
-JOB_TTL_SECONDS = 2 * 60 * 60  # Clean up finished jobs after 2 hours
-MAX_PLAYLIST_ITEMS = 200
-MAX_WORKERS = 3
+JOB_TTL_SECONDS = int(os.environ.get("JOB_TTL_SECONDS", str(60 * 60)))  # 1 hour default
+MAX_PLAYLIST_ITEMS = int(os.environ.get("MAX_PLAYLIST_ITEMS", "200"))
+MAX_WORKERS = int(os.environ.get("MAX_WORKERS", "3"))
+MAX_ACTIVE_JOBS = int(os.environ.get("MAX_ACTIVE_JOBS", "12"))
 COOKIES_FILE = os.environ.get("YTDLP_COOKIES_FILE", "").strip() or None
 
 
@@ -62,6 +63,10 @@ class ValidationError(ValueError):
 
 class ExtractionError(RuntimeError):
     """Raised when yt-dlp cannot extract metadata for the provided URL."""
+
+
+class CapacityError(RuntimeError):
+    """Raised when the server queue is temporarily at capacity."""
 
 
 def format_duration(seconds: Optional[float | int]) -> str:
@@ -343,6 +348,7 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
 class _JobRecord:
     state: JobState
     request: CreateJobRequest
+    owner_id: str
     work_dir: Path
     output_path: Optional[Path] = None
     item_paths: dict[int, Path] = field(default_factory=dict)
@@ -356,6 +362,15 @@ class DownloadManager:
         self._lock = threading.Lock()
         self._jobs: dict[str, _JobRecord] = {}
         self._executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="downloadbox")
+        self._cleanup_orphaned_dirs()
+
+    def _cleanup_orphaned_dirs(self) -> None:
+        """Remove leftover job directories from prior server runs."""
+        if not DOWNLOAD_ROOT.exists():
+            return
+        for entry in DOWNLOAD_ROOT.iterdir():
+            if entry.is_dir():
+                shutil.rmtree(entry, ignore_errors=True)
 
     def health(self) -> HealthResponse:
         ffmpeg_ok, ffmpeg_ver = _detect_ffmpeg()
@@ -383,7 +398,7 @@ class DownloadManager:
         for _, path in to_remove:
             shutil.rmtree(path, ignore_errors=True)
 
-    def create_job(self, req: CreateJobRequest) -> JobState:
+    def create_job(self, req: CreateJobRequest, owner_id: str) -> JobState:
         self._cleanup_expired_jobs()
 
         # Deduplicate while preserving selection order & validate every URL
@@ -404,54 +419,70 @@ class DownloadManager:
         if not validated_items:
             raise ValidationError("Select at least one video to download.")
 
-        job_id = uuid.uuid4().hex[:12]
-        work_dir = DOWNLOAD_ROOT / job_id
-        work_dir.mkdir(parents=True, exist_ok=True)
-        now = time.time()
-
-        default_bundle = (
-            sanitize_filename(req.bundle_name, fallback="downloadbox-playlist", max_len=80)
-            if req.bundle_name
-            else (
-                sanitize_filename(validated_items[0].title, fallback="video", max_len=80)
-                if len(validated_items) == 1
-                else f"downloadbox-{req.format}-{len(validated_items)}-items"
-            )
-        )
-
-        state = JobState(
-            job_id=job_id,
-            status="queued",
-            format=req.format,
-            quality_label=_quality_label(req.format, req.audio_bitrate, req.video_quality),
-            bundle_name=default_bundle,
-            total_items=len(validated_items),
-            created_at=now,
-            updated_at=now,
-            items=validated_items,
-        )
-        record = _JobRecord(state=state, request=req, work_dir=work_dir)
         with self._lock:
+            active_count = sum(
+                1 for rec in self._jobs.values() if rec.state.status in ("queued", "running", "packaging")
+            )
+            if active_count >= MAX_ACTIVE_JOBS:
+                raise CapacityError(
+                    "The download queue is currently busy. Please wait a moment and try again."
+                )
+
+            job_id = uuid.uuid4().hex[:12]
+            work_dir = DOWNLOAD_ROOT / job_id
+            work_dir.mkdir(parents=True, exist_ok=True)
+            now = time.time()
+
+            default_bundle = (
+                sanitize_filename(req.bundle_name, fallback="downloadbox-playlist", max_len=80)
+                if req.bundle_name
+                else (
+                    sanitize_filename(validated_items[0].title, fallback="video", max_len=80)
+                    if len(validated_items) == 1
+                    else f"downloadbox-{req.format}-{len(validated_items)}-items"
+                )
+            )
+
+            state = JobState(
+                job_id=job_id,
+                status="queued",
+                format=req.format,
+                quality_label=_quality_label(req.format, req.audio_bitrate, req.video_quality),
+                bundle_name=default_bundle,
+                total_items=len(validated_items),
+                created_at=now,
+                updated_at=now,
+                items=validated_items,
+            )
+            record = _JobRecord(state=state, request=req, owner_id=owner_id, work_dir=work_dir)
             self._jobs[job_id] = record
 
         self._executor.submit(self._run_job, job_id)
         return state.model_copy(deep=True)
 
-    def get_job(self, job_id: str) -> Optional[JobState]:
+    def get_job(self, job_id: str, owner_id: str) -> Optional[JobState]:
+        self._cleanup_expired_jobs()
         with self._lock:
             rec = self._jobs.get(job_id)
-            return rec.state.model_copy(deep=True) if rec else None
+            if not rec or rec.owner_id != owner_id:
+                return None
+            return rec.state.model_copy(deep=True)
 
-    def list_jobs(self) -> list[JobState]:
+    def list_jobs(self, owner_id: str) -> list[JobState]:
+        self._cleanup_expired_jobs()
         with self._lock:
-            jobs = [rec.state.model_copy(deep=True) for rec in self._jobs.values()]
+            jobs = [
+                rec.state.model_copy(deep=True)
+                for rec in self._jobs.values()
+                if rec.owner_id == owner_id
+            ]
         jobs.sort(key=lambda j: j.created_at, reverse=True)
         return jobs[:25]
 
-    def cancel_job(self, job_id: str) -> Optional[JobState]:
+    def cancel_job(self, job_id: str, owner_id: str) -> Optional[JobState]:
         with self._lock:
             rec = self._jobs.get(job_id)
-            if not rec:
+            if not rec or rec.owner_id != owner_id:
                 return None
             rec.cancel_event.set()
             if rec.state.status in ("queued", "running", "packaging"):
@@ -464,35 +495,36 @@ class DownloadManager:
                         item.eta = None
             return rec.state.model_copy(deep=True)
 
-    def delete_job(self, job_id: str) -> bool:
+    def delete_job(self, job_id: str, owner_id: str) -> bool:
         with self._lock:
-            rec = self._jobs.pop(job_id, None)
-            if not rec:
+            rec = self._jobs.get(job_id)
+            if not rec or rec.owner_id != owner_id:
                 return False
+            self._jobs.pop(job_id, None)
             rec.cancel_event.set()
             work_dir = rec.work_dir
         shutil.rmtree(work_dir, ignore_errors=True)
         return True
 
-    def get_output_file(self, job_id: str) -> Optional[tuple[Path, str]]:
+    def get_output_file(self, job_id: str, owner_id: str) -> Optional[tuple[Path, str]]:
         with self._lock:
             rec = self._jobs.get(job_id)
-            if not rec or not rec.output_path:
+            if not rec or rec.owner_id != owner_id or not rec.output_path:
                 return None
             path = rec.output_path.resolve()
             root = rec.work_dir.resolve()
-            if not str(path).startswith(str(root)) or not path.is_file():
+            if not path.is_relative_to(root) or not path.is_file():
                 return None
             return path, rec.state.output_file_name or path.name
 
-    def get_item_file(self, job_id: str, item_index: int) -> Optional[tuple[Path, str]]:
+    def get_item_file(self, job_id: str, item_index: int, owner_id: str) -> Optional[tuple[Path, str]]:
         with self._lock:
             rec = self._jobs.get(job_id)
-            if not rec or item_index not in rec.item_paths:
+            if not rec or rec.owner_id != owner_id or item_index not in rec.item_paths:
                 return None
             path = rec.item_paths[item_index].resolve()
             root = rec.work_dir.resolve()
-            if not str(path).startswith(str(root)) or not path.is_file():
+            if not path.is_relative_to(root) or not path.is_file():
                 return None
             file_name = rec.state.items[item_index].file_name or path.name
             return path, file_name

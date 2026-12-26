@@ -1,0 +1,16 @@
+download.privacy360.online {
+    encode gzip zstd
+
+    reverse_proxy downloadbox:8000 {
+        # Disable buffering so large MP4/ZIP downloads stream cleanly to the browser.
+        flush_interval -1
+        transport http {
+            read_timeout 600s
+            write_timeout 600s
+        }
+    }
+
+    header {
+        -Server
+    }
+}

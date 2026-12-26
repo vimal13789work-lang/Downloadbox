@@ -1,0 +1,50 @@
+services:
+  downloadbox:
+    build: .
+    container_name: downloadbox
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: "https://download.privacy360.online"
+      PORT: "8000"
+      DOWNLOAD_DIR: "/app/downloads"
+      TRUST_PROXY_HEADERS: "1"
+      JOB_TTL_SECONDS: "3600"
+      MAX_ACTIVE_JOBS: "12"
+      MAX_WORKERS: "3"
+      MAX_PLAYLIST_ITEMS: "200"
+      INSPECT_RATE_LIMIT: "25"
+      JOB_RATE_LIMIT: "12"
+      ENABLE_API_DOCS: "0"
+      # Uncomment below if you mount a Netscape cookies.txt file:
+      # YTDLP_COOKIES_FILE: "/app/cookies/cookies.txt"
+    ports:
+      # Bound to loopback when running behind a host reverse proxy (Nginx/Caddy/Cloudflare Tunnel).
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - downloadbox_tmp:/app/downloads
+      # Uncomment to pass YouTube cookies if your server IP hits bot checks:
+      # - ./cookies.txt:/app/cookies/cookies.txt:ro
+    mem_limit: 2g
+
+  # Optional automatic HTTPS reverse proxy for download.privacy360.online.
+  # Enable with: docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: downloadbox-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      - downloadbox
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  downloadbox_tmp:
+  caddy_data:
+  caddy_config:

@@ -35,9 +35,9 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./styles.css?v=3.0.0" />
+  <link rel="stylesheet" href="./styles.css?v=3.1.0" />
 </head>
-<body>
+<body class="is-simple-mode">
   <div class="page-shell">
     <header class="topbar" id="app-header">
       <a class="brand" href="/" aria-label="Downloadbox home">
@@ -90,13 +90,76 @@
 
     <main class="main-content">
       <section class="hero" aria-labelledby="hero-title">
-        <h1 id="hero-title">Save YouTube videos &amp; playlists, your way.</h1>
-        <p class="hero-subtitle">
+        <h1 id="hero-title">Download YouTube videos &amp; playlists.</h1>
+        <p class="hero-subtitle simple-only-sub">
+          Paste a link, choose <strong>MP3</strong> or <strong>Video</strong>, and click Download. Everything else is automatic.
+        </p>
+
+        <!-- Ultra-Simple Default Card -->
+        <div class="simple-card" id="simple-card">
+          <form class="simple-form" id="simple-form" novalidate>
+            <div class="simple-url-row">
+              <label class="sr-only" for="simple-url-input">YouTube video or playlist URL</label>
+              <input
+                id="simple-url-input"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Paste YouTube video or playlist link…"
+              />
+              <button type="button" class="inline-action-btn" id="simple-paste-btn">Paste</button>
+            </div>
+
+            <div class="simple-controls-row">
+              <div class="simple-fmt-toggle" role="radiogroup" aria-label="Download format">
+                <button
+                  type="button"
+                  class="simple-fmt-btn is-active"
+                  id="simple-fmt-mp3"
+                  role="radio"
+                  aria-checked="true"
+                  data-simple-fmt="mp3"
+                >
+                  MP3 <span class="simple-fmt-sub">Audio</span>
+                </button>
+                <button
+                  type="button"
+                  class="simple-fmt-btn"
+                  id="simple-fmt-mp4"
+                  role="radio"
+                  aria-checked="false"
+                  data-simple-fmt="mp4"
+                >
+                  Video <span class="simple-fmt-sub">MP4</span>
+                </button>
+              </div>
+
+              <button type="submit" class="btn btn-primary simple-dl-btn" id="simple-download-btn">
+                <span class="btn-label">Download</span>
+                <span class="btn-spinner" aria-hidden="true"></span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="simple-result" id="simple-result" hidden></div>
+
+        <button
+          type="button"
+          class="adv-link-toggle"
+          id="toggle-full-suite-btn"
+          aria-expanded="false"
+        >
+          Need offline converter or advanced options? ▾
+        </button>
+
+        <p class="hero-subtitle advanced-only-el">
           Download complete playlists, batch URLs, or selective videos in
           <strong>MP3</strong>, <strong>WAV</strong>, <strong>FLAC</strong>, <strong>M4A</strong>, <strong>OPUS</strong>, <strong>MP4</strong>, <strong>WEBM</strong>, or <strong>MKV</strong>.
         </p>
 
-        <div class="input-mode-tabs" role="tablist" aria-label="Input mode">
+        <div class="input-mode-tabs advanced-only-el" role="tablist" aria-label="Input mode">
           <button type="button" class="input-tab is-active" role="tab" aria-selected="true" id="tab-single-btn">
             Single / Playlist URL
           </button>
@@ -1332,10 +1395,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./offline.js?v=3.0.0" defer></script>
-  <script src="./studio-media.js?v=3.0.0" defer></script>
-  <script src="./power-tools.js?v=3.0.0" defer></script>
-  <script src="./ecosystem.js?v=3.0.0" defer></script>
-  <script src="./app.js?v=3.0.0" defer></script>
+  <script src="./simple.js?v=3.1.0" defer></script>
+  <script src="./offline.js?v=3.1.0" defer></script>
+  <script src="./studio-media.js?v=3.1.0" defer></script>
+  <script src="./power-tools.js?v=3.1.0" defer></script>
+  <script src="./ecosystem.js?v=3.1.0" defer></script>
+  <script src="./app.js?v=3.1.0" defer></script>
 </body>
 </html>

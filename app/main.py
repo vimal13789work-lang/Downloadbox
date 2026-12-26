@@ -228,6 +228,11 @@ def root_ecosystem() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "ecosystem.js"), media_type="application/javascript")
 
 
+@app.get("/simple.js", include_in_schema=False)
+def root_simple_script() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "simple.js"), media_type="application/javascript")
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "manifest.webmanifest"), media_type="application/manifest+json")

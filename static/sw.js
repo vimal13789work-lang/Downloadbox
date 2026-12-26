@@ -1,12 +1,13 @@
-const CACHE_NAME = "downloadbox-shell-v6";
+const CACHE_NAME = "downloadbox-shell-v7";
 const SHELL_ASSETS = [
   "./",
-  "./styles.css?v=3.0.0",
-  "./offline.js?v=3.0.0",
-  "./studio-media.js?v=3.0.0",
-  "./power-tools.js?v=3.0.0",
-  "./ecosystem.js?v=3.0.0",
-  "./app.js?v=3.0.0",
+  "./styles.css?v=3.1.0",
+  "./simple.js?v=3.1.0",
+  "./offline.js?v=3.1.0",
+  "./studio-media.js?v=3.1.0",
+  "./power-tools.js?v=3.1.0",
+  "./ecosystem.js?v=3.1.0",
+  "./app.js?v=3.1.0",
   "./manifest.webmanifest",
 ];
 

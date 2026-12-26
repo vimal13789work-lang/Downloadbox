@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Downloadbox Companion",
+  "version": "1.0.0",
+  "description": "Send the active YouTube video or playlist straight to Downloadbox (download.privacy360.online).",
+  "permissions": ["activeTab"],
+  "action": {
+    "default_title": "Open in Downloadbox",
+    "default_popup": "popup.html"
+  }
+}

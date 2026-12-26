@@ -35,7 +35,7 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./styles.css?v=2.1.0" />
+  <link rel="stylesheet" href="./styles.css?v=3.0.0" />
 </head>
 <body>
   <div class="page-shell">
@@ -178,17 +178,23 @@
         <p class="serverless-note" id="serverless-badge-row" hidden>
           Running <strong>100% Free in Browser Mode</strong> (no server needed) — convert local files offline with <code>ffmpeg.wasm</code> or generate ready-to-run <code>yt-dlp</code> commands for YouTube playlists.
         </p>
+        <div class="alert clip-banner" id="eco-clip-banner" hidden>
+          <span class="alert-text">YouTube link detected in clipboard: <code id="eco-clip-url"></code></span>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-primary btn-xs" id="eco-clip-use-btn">Use link</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="eco-clip-dismiss-btn">Dismiss</button>
+          </div>
+        </div>
       </section>
 
       <!-- Zero-Server / Offline Tools (auto-shown on Cloudflare Pages static hosting) -->
-      <section class="workspace-panel serverless-panel" id="serverless-section" aria-label="Browser-side converter and yt-dlp command builder" hidden>
+      <section class="workspace-panel serverless-panel" id="serverless-section" aria-label="Browser-side studio, converter, and yt-dlp suite" hidden>
         <div class="sv-tabs" role="tablist" aria-label="Browser tools">
-          <button type="button" class="sv-tab is-active" role="tab" aria-selected="true" id="sv-tab-cmd">
-            YouTube <code>yt-dlp</code> Builder
-          </button>
-          <button type="button" class="sv-tab" role="tab" aria-selected="false" id="sv-tab-conv">
-            Offline File Converter (<code>ffmpeg.wasm</code>)
-          </button>
+          <button type="button" class="sv-tab is-active" role="tab" aria-selected="true" id="sv-tab-cmd">yt-dlp Builder</button>
+          <button type="button" class="sv-tab" role="tab" aria-selected="false" id="sv-tab-conv">Offline Converter</button>
+          <button type="button" class="sv-tab" role="tab" aria-selected="false" id="sv-tab-studio">Audio &amp; Video Studio</button>
+          <button type="button" class="sv-tab" role="tab" aria-selected="false" id="sv-tab-tools">File &amp; Playlist Tools</button>
+          <button type="button" class="sv-tab" role="tab" aria-selected="false" id="sv-tab-more">Privacy &amp; Settings</button>
         </div>
 
         <!-- Shared Format & Studio Options Console -->
@@ -410,6 +416,73 @@
               </div>
             </div>
 
+            <details class="sv-advanced">
+              <summary>Power Flags (Archive, Date/Duration/Regex filters, Cookies, Proxy, Rate-Limit, Multi-Playlist)</summary>
+              <div class="adv-grid sv-adv-grid">
+                <div class="adv-card">
+                  <h3>Playlists &amp; Filters</h3>
+                  <div class="adv-fields">
+                    <label class="check-inline compact-check"><input type="checkbox" id="pf-multi-folder" data-pf="1" /><span class="check-box" aria-hidden="true"></span><span>Folder per playlist name</span></label>
+                    <label class="check-inline compact-check"><input type="checkbox" id="pf-archive" data-pf="1" /><span class="check-box" aria-hidden="true"></span><span>Skip already-downloaded (archive)</span></label>
+                    <div class="field-pair">
+                      <label class="field"><span>Uploaded after</span><input type="date" id="pf-date-after" data-pf="1" class="tool-input mono" /></label>
+                      <label class="field"><span>Uploaded before</span><input type="date" id="pf-date-before" data-pf="1" class="tool-input mono" /></label>
+                    </div>
+                    <label class="field"><span>Match filter (duration/views)</span><input type="text" id="pf-match-filter" data-pf="1" class="tool-input mono" placeholder="duration>60 &amp; duration<600" /></label>
+                    <div class="field-pair">
+                      <label class="field"><span>Include title regex</span><input type="text" id="pf-match-title" data-pf="1" class="tool-input" placeholder="Optional" /></label>
+                      <label class="field"><span>Exclude title regex</span><input type="text" id="pf-reject-title" data-pf="1" class="tool-input" placeholder="Live|Shorts" /></label>
+                    </div>
+                  </div>
+                </div>
+                <div class="adv-card">
+                  <h3>Auth, Network &amp; Output</h3>
+                  <div class="adv-fields">
+                    <div class="field-pair">
+                      <label class="field"><span>Browser cookies</span>
+                        <select id="pf-cookies-browser" data-pf="1" class="select-compact">
+                          <option value="">None</option>
+                          <option value="chrome">Chrome</option>
+                          <option value="edge">Edge</option>
+                          <option value="firefox">Firefox</option>
+                          <option value="brave">Brave</option>
+                          <option value="safari">Safari</option>
+                        </select>
+                      </label>
+                      <label class="field"><span>Audio language</span>
+                        <select id="pf-audio-lang" data-pf="1" class="select-compact">
+                          <option value="">Default</option>
+                          <option value="hi">Hindi (hi)</option>
+                          <option value="en">English (en)</option>
+                          <option value="es">Spanish (es)</option>
+                          <option value="ja">Japanese (ja)</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div class="field-pair">
+                      <label class="field"><span>Rate limit</span><input type="text" id="pf-rate-limit" data-pf="1" class="tool-input mono" placeholder="5M" /></label>
+                      <label class="field"><span>Sleep interval (s)</span><input type="number" id="pf-sleep" data-pf="1" class="tool-input mono" min="0" max="60" placeholder="0" /></label>
+                    </div>
+                    <div class="field-pair">
+                      <label class="field"><span>Output folder (-P)</span><input type="text" id="pf-out-dir" data-pf="1" class="tool-input mono" placeholder="~/Downloads" /></label>
+                      <label class="field"><span>Proxy URL</span><input type="text" id="pf-proxy" data-pf="1" class="tool-input mono" placeholder="socks5://..." /></label>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+                      <button type="button" class="btn btn-secondary btn-xs" id="pf-export-conf-btn">Export yt-dlp.conf</button>
+                      <button type="button" class="btn btn-ghost btn-xs" id="eco-share-cfg-btn">Share #hash config</button>
+                      <button type="button" class="btn btn-ghost btn-xs" id="eco-print-btn">Print tracklist</button>
+                    </div>
+                    <div class="filename-preview mono" id="pf-preview-box">(No extra power flags active)</div>
+                  </div>
+                </div>
+              </div>
+              <div class="field-pair" style="margin-top:10px;grid-template-columns:1.2fr 0.8fr auto;align-items:end">
+                <label class="field"><span>Save command to library</span><input type="text" id="eco-script-name" class="tool-input" placeholder="e.g. Podcast MP3 Mono" /></label>
+                <label class="field"><span>Tag</span><input type="text" id="eco-script-tag" class="tool-input" placeholder="music / study" /></label>
+                <button type="button" class="btn btn-dark btn-xs" id="eco-save-script-btn">Save script</button>
+              </div>
+            </details>
+
             <div class="install-bar">
               <span class="install-label">One-time free PC setup:</span>
               <button type="button" class="install-pill mono" data-install-copy="winget install yt-dlp.yt-dlp Gyan.FFmpeg">Windows (winget)</button>
@@ -458,6 +531,357 @@
             <p class="conv-hint">
               First conversion downloads the free ~30 MB <code>ffmpeg.wasm</code> core and caches it in your browser. Best for audio files and video clips under ~250 MB.
             </p>
+          </div>
+        </div>
+
+        <!-- Panel 3: Audio & Video Studio (#1–#20) -->
+        <div class="sv-panel" id="sv-panel-studio" hidden>
+          <div class="studio-grid">
+            <!-- Audio Studio (#1–#10) -->
+            <div class="studio-card">
+              <h3>Audio Studio <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#1–#10</span></h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <label class="file-btn">Pick audio/video<input type="file" id="as-file-input" accept="audio/*,video/*" hidden /></label>
+                <span class="mono" id="as-file-label" style="font-size:0.75rem;color:var(--ink-muted)">No file chosen</span>
+              </div>
+              <canvas class="waveform-canvas" id="as-waveform-canvas" height="110"></canvas>
+              <div class="mono" id="as-wave-info" style="font-size:0.72rem;color:var(--ink-muted)">Click/drag on waveform to set Trim range</div>
+              <div class="field-pair">
+                <label class="field"><span>Trim start (s)</span><input type="number" id="as-trim-start" class="tool-input mono" min="0" step="0.5" value="0" /></label>
+                <label class="field"><span>Trim end (s)</span><input type="number" id="as-trim-end" class="tool-input mono" min="0" step="0.5" value="0" /></label>
+              </div>
+              <div class="field-pair">
+                <label class="field"><span>Mode</span>
+                  <select id="as-mode-select" class="select-compact">
+                    <option value="process">Process &amp; Export</option>
+                    <option value="ringtone-mp3">Ringtone 30s (.mp3)</option>
+                    <option value="ringtone-m4r">iPhone Ringtone (.m4r)</option>
+                    <option value="merge">Merge multiple tracks</option>
+                  </select>
+                </label>
+                <label class="field"><span>Output format</span>
+                  <select id="as-out-format" class="select-compact">
+                    <option value="mp3">MP3</option>
+                    <option value="wav">WAV</option>
+                    <option value="flac">FLAC</option>
+                    <option value="m4a">M4A</option>
+                    <option value="opus">OPUS</option>
+                  </select>
+                </label>
+              </div>
+              <div id="as-merge-wrap" hidden>
+                <label class="file-btn">Pick 2+ tracks to merge<input type="file" id="as-merge-input" multiple accept="audio/*" hidden /></label>
+                <span class="mono" id="as-merge-label" style="font-size:0.74rem;color:var(--ink-muted);margin-left:8px"></span>
+              </div>
+              <div class="field-pair">
+                <label class="field"><span>Pitch (semitones)</span><input type="number" id="as-pitch" class="tool-input mono" min="-6" max="6" step="1" value="0" /></label>
+                <label class="field"><span>Tempo (speed)</span><input type="number" id="as-tempo" class="tool-input mono" min="0.5" max="2.0" step="0.05" value="1" /></label>
+              </div>
+              <label class="field"><span>EQ / Tone Preset</span>
+                <select id="as-eq-preset" class="select-compact">
+                  <option value="flat">Flat (Default)</option>
+                  <option value="bass">Bass Boost</option>
+                  <option value="vocal">Vocal Clarity</option>
+                  <option value="podcast">Podcast Warmth</option>
+                  <option value="treble">Treble Lift</option>
+                  <option value="custom">Custom 5-Band EQ</option>
+                </select>
+              </label>
+              <div class="eq-sliders" id="as-eq-custom-row" hidden>
+                <label>60Hz<input type="range" id="as-eq-b1" min="-10" max="10" value="0" /></label>
+                <label>230Hz<input type="range" id="as-eq-b2" min="-10" max="10" value="0" /></label>
+                <label>910Hz<input type="range" id="as-eq-b3" min="-10" max="10" value="0" /></label>
+                <label>3.6k<input type="range" id="as-eq-b4" min="-10" max="10" value="0" /></label>
+                <label>14k<input type="range" id="as-eq-b5" min="-10" max="10" value="0" /></label>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px">
+                <label class="check-inline compact-check"><input type="checkbox" id="as-silence-remove" /><span class="check-box" aria-hidden="true"></span><span>Silence remover</span></label>
+                <label class="check-inline compact-check"><input type="checkbox" id="as-vocal-reduce" /><span class="check-box" aria-hidden="true"></span><span>Karaoke vocal reducer</span></label>
+                <label class="check-inline compact-check"><input type="checkbox" id="as-lofi-mode" /><span class="check-box" aria-hidden="true"></span><span>Slowed + Reverb Lo-Fi</span></label>
+                <label class="check-inline compact-check"><input type="checkbox" id="as-normalize" /><span class="check-box" aria-hidden="true"></span><span>Normalize</span></label>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <label class="file-btn">Cover art (auto-crop square)<input type="file" id="as-cover-input" accept="image/*" hidden /></label>
+                <canvas id="as-cover-canvas" width="44" height="44" hidden style="border-radius:6px;border:1px solid var(--line)"></canvas>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-primary btn-sm" id="as-run-btn">Render Audio</button>
+                <button type="button" class="btn btn-dark btn-sm" id="as-download-btn" hidden>Save output</button>
+              </div>
+              <div class="studio-status" id="as-status" hidden></div>
+              <div class="ab-player" id="as-ab-player" hidden>
+                <div><span class="control-label">Original</span><audio id="as-ab-orig" controls></audio></div>
+                <div><span class="control-label">Processed</span><audio id="as-ab-out" controls></audio></div>
+              </div>
+            </div>
+
+            <!-- Video Studio (#11–#20) -->
+            <div class="studio-card">
+              <h3>Video Studio <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#11–#20</span></h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <label class="file-btn">Pick video<input type="file" id="vs-file-input" accept="video/*,.mkv,.mov" hidden /></label>
+                <span class="mono" id="vs-file-label" style="font-size:0.75rem;color:var(--ink-muted)">No file chosen</span>
+              </div>
+              <video id="vs-preview-video" class="vs-preview-video" controls hidden></video>
+              <div id="vs-grab-frame-wrap" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <select id="vs-frame-fmt" class="select-compact"><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WebP</option></select>
+                <button type="button" class="btn btn-secondary btn-xs" id="vs-grab-frame-btn">Grab current frame</button>
+              </div>
+              <label class="field"><span>Video Operation</span>
+                <select id="vs-op-select" class="select-compact">
+                  <option value="gif">Video → Animated GIF (#11)</option>
+                  <option value="compress">Target-Size Compressor (#13)</option>
+                  <option value="rotate">Rotate / Flip / Mirror (#14)</option>
+                  <option value="crop">Crop Aspect Ratio (#15)</option>
+                  <option value="mute">Instant Mute / Strip Audio (#16)</option>
+                  <option value="replace-audio">Replace / Mix Audio (#17)</option>
+                  <option value="burn-subs">Burn-in Subtitles (#18)</option>
+                  <option value="merge">Merge Video Clips (#19)</option>
+                  <option value="watermark">Text / Logo Watermark (#20)</option>
+                </select>
+              </label>
+
+              <div data-vs-panel="gif" class="field-pair">
+                <label class="field"><span>Start (s)</span><input type="number" id="vs-gif-start" class="tool-input mono" value="0" min="0" /></label>
+                <label class="field"><span>Duration (s)</span><input type="number" id="vs-gif-dur" class="tool-input mono" value="5" min="1" max="30" /></label>
+                <label class="field"><span>FPS</span><input type="number" id="vs-gif-fps" class="tool-input mono" value="12" min="5" max="24" /></label>
+                <label class="field"><span>Width (px)</span><input type="number" id="vs-gif-width" class="tool-input mono" value="480" min="200" max="960" /></label>
+              </div>
+              <div data-vs-panel="compress" hidden>
+                <label class="field"><span>Target size (MB)</span>
+                  <select id="vs-target-mb" class="select-compact">
+                    <option value="8">8 MB (Email / Old Discord)</option>
+                    <option value="16">16 MB (WhatsApp)</option>
+                    <option value="25" selected>25 MB (Discord / Gmail)</option>
+                    <option value="50">50 MB (Telegram / Slack)</option>
+                  </select>
+                </label>
+              </div>
+              <div data-vs-panel="rotate" hidden>
+                <label class="field"><span>Transform</span>
+                  <select id="vs-rotate-val" class="select-compact">
+                    <option value="cw90">Rotate 90° CW</option>
+                    <option value="ccw90">Rotate 90° CCW</option>
+                    <option value="r180">Rotate 180°</option>
+                    <option value="hflip">Mirror Horizontal</option>
+                    <option value="vflip">Flip Vertical</option>
+                  </select>
+                </label>
+              </div>
+              <div data-vs-panel="crop" hidden>
+                <label class="field"><span>Aspect Ratio</span>
+                  <select id="vs-crop-ratio" class="select-compact">
+                    <option value="9:16">9:16 (Shorts / Reels)</option>
+                    <option value="1:1">1:1 (Square)</option>
+                    <option value="4:5">4:5 (Instagram)</option>
+                    <option value="16:9">16:9 (YouTube)</option>
+                  </select>
+                </label>
+              </div>
+              <div data-vs-panel="replace-audio" hidden>
+                <label class="file-btn">Pick MP3/WAV track<input type="file" id="vs-swap-audio-input" accept="audio/*" hidden /></label>
+                <label class="check-inline compact-check" style="margin-top:8px"><input type="checkbox" id="vs-mix-audio" /><span class="check-box" aria-hidden="true"></span><span>Mix with original audio</span></label>
+              </div>
+              <div data-vs-panel="burn-subs" hidden>
+                <label class="file-btn">Pick .srt / .vtt file<input type="file" id="vs-sub-input" accept=".srt,.vtt" hidden /></label>
+              </div>
+              <div data-vs-panel="merge" hidden>
+                <label class="file-btn">Pick 2+ MP4 clips<input type="file" id="vs-merge-input" multiple accept="video/mp4,video/*" hidden /></label>
+              </div>
+              <div data-vs-panel="watermark" hidden class="adv-fields">
+                <div class="field-pair">
+                  <label class="field"><span>Text watermark</span><input type="text" id="vs-wm-text" class="tool-input" placeholder="Downloadbox" /></label>
+                  <label class="field"><span>Position</span>
+                    <select id="vs-wm-pos" class="select-compact">
+                      <option value="br">Bottom Right</option>
+                      <option value="bl">Bottom Left</option>
+                      <option value="tr">Top Right</option>
+                      <option value="tl">Top Left</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="field-pair">
+                  <label class="file-btn">Or PNG logo<input type="file" id="vs-logo-input" accept="image/png,image/*" hidden /></label>
+                  <label class="field"><span>Opacity (0.1–1)</span><input type="number" id="vs-wm-opacity" class="tool-input mono" value="0.75" min="0.1" max="1" step="0.05" /></label>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-primary btn-sm" id="vs-run-btn">Run Video Task</button>
+                <button type="button" class="btn btn-dark btn-sm" id="vs-download-btn" hidden>Save output</button>
+              </div>
+              <div class="studio-status" id="vs-status" hidden></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 4: File & Playlist Utilities (#31–#40) -->
+        <div class="sv-panel" id="sv-panel-tools" hidden>
+          <div class="studio-grid">
+            <div class="studio-card">
+              <h3>Subtitle Converter &amp; Sync Fixer <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#31–#32</span></h3>
+              <label class="file-btn">Load .srt / .vtt file<input type="file" id="ut-sub-file" accept=".srt,.vtt,.txt" hidden /></label>
+              <textarea id="ut-sub-input" class="sv-textarea mono" rows="3" placeholder="Paste SRT or VTT subtitles here…"></textarea>
+              <div class="field-pair">
+                <label class="field"><span>Target format</span>
+                  <select id="ut-sub-fmt" class="select-compact"><option value="srt">.srt</option><option value="vtt">.vtt</option><option value="lrc">.lrc (Lyrics)</option><option value="txt">.txt (Plain text)</option></select>
+                </label>
+                <label class="field"><span>Time shift (± seconds)</span><input type="number" id="ut-sub-shift" class="tool-input mono" step="0.5" value="0" /></label>
+              </div>
+              <div style="display:flex;gap:8px"><button type="button" class="btn btn-primary btn-xs" id="ut-sub-convert-btn">Convert</button><button type="button" class="btn btn-dark btn-xs" id="ut-sub-dl-btn" hidden>Download</button></div>
+              <textarea id="ut-sub-output" class="sv-textarea mono" rows="3" readonly placeholder="Converted captions appear here…"></textarea>
+            </div>
+
+            <div class="studio-card">
+              <h3>YouTube Chapter Generator <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#33</span></h3>
+              <textarea id="ut-ch-input" class="sv-textarea mono" rows="4" placeholder="0:00 Intro&#10;1:45 Main Topic&#10;4:20 Wrap Up"></textarea>
+              <div style="display:flex;gap:8px"><button type="button" class="btn btn-primary btn-xs" id="ut-ch-gen-btn">Validate &amp; Format</button><button type="button" class="btn btn-secondary btn-xs" id="ut-ch-copy-btn">Copy</button></div>
+              <pre class="conv-log-box mono" id="ut-ch-output"></pre>
+            </div>
+
+            <div class="studio-card">
+              <h3>Messy Text → Clean URL Extractor <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#34</span></h3>
+              <textarea id="ut-ext-input" class="sv-textarea mono" rows="3" placeholder="Paste chats, emails, HTML, or notes containing YouTube links…"></textarea>
+              <div style="display:flex;gap:8px"><button type="button" class="btn btn-primary btn-xs" id="ut-ext-btn">Extract URLs</button><button type="button" class="btn btn-secondary btn-xs" id="ut-ext-send-btn">Send to yt-dlp Builder</button></div>
+              <textarea id="ut-ext-output" class="sv-textarea mono" rows="3" readonly placeholder="Clean unique URLs…"></textarea>
+            </div>
+
+            <div class="studio-card">
+              <h3>Playlist Diff &amp; Deduplicator <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#35</span></h3>
+              <div class="field-pair">
+                <textarea id="ut-diff-a" class="sv-textarea mono" rows="3" placeholder="List A (Old)"></textarea>
+                <textarea id="ut-diff-b" class="sv-textarea mono" rows="3" placeholder="List B (New)"></textarea>
+              </div>
+              <button type="button" class="btn btn-primary btn-xs" id="ut-diff-btn" style="width:fit-content">Compare Lists</button>
+              <div id="ut-diff-out" style="font-size:0.8rem;color:var(--ink-soft)"></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>QR Code Generator <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#36</span></h3>
+              <input type="text" id="ut-qr-input" class="tool-input" placeholder="https://download.privacy360.online/" />
+              <div style="display:flex;gap:8px"><button type="button" class="btn btn-primary btn-xs" id="ut-qr-btn">Generate QR</button><button type="button" class="btn btn-secondary btn-xs" id="ut-qr-dl-btn" hidden>Save SVG</button></div>
+              <div class="qr-output" id="ut-qr-output"></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Bulk ID3 Tag Batch Editor <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#37</span></h3>
+              <label class="file-btn">Pick audio files<input type="file" id="ut-tag-files" multiple accept="audio/*" hidden /></label>
+              <div class="field-pair">
+                <input type="text" id="ut-tag-artist" class="tool-input" placeholder="Artist" />
+                <input type="text" id="ut-tag-album" class="tool-input" placeholder="Album" />
+                <input type="text" id="ut-tag-year" class="tool-input mono" placeholder="Year" />
+                <input type="text" id="ut-tag-genre" class="tool-input" placeholder="Genre" />
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <label class="field" style="flex-direction:row;align-items:center;gap:6px"><span>Start #</span><input type="number" id="ut-tag-start" class="tool-input mono" value="1" min="1" style="width:70px" /></label>
+                <button type="button" class="btn btn-primary btn-xs" id="ut-tag-btn">Tag &amp; Download</button>
+              </div>
+              <div class="studio-status" id="ut-tag-status" hidden></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Local Audio &amp; Video Inspector <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#38–#39</span></h3>
+              <label class="file-btn">Inspect local file<input type="file" id="ut-inspect-file" accept="audio/*,video/*" hidden /></label>
+              <div id="ut-inspect-out" style="font-size:0.8rem;color:var(--ink-muted)">Zero upload — analyzed locally using browser APIs.</div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Thumbnail Collage / Contact Sheet <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#40</span></h3>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <label class="file-btn">Pick video<input type="file" id="ut-sheet-file" accept="video/*" hidden /></label>
+                <select id="ut-sheet-count" class="select-compact"><option value="4">2×2 (4 frames)</option><option value="9" selected>3×3 (9 frames)</option><option value="16">4×4 (16 frames)</option></select>
+                <button type="button" class="btn btn-primary btn-xs" id="ut-sheet-btn">Generate</button>
+                <button type="button" class="btn btn-dark btn-xs" id="ut-sheet-dl-btn" hidden>Save JPG</button>
+              </div>
+              <div id="ut-sheet-out"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 5: Privacy, Workflow & Ecosystem (#41–#60) -->
+        <div class="sv-panel" id="sv-panel-more" hidden>
+          <div class="studio-grid">
+            <div class="studio-card">
+              <h3>Saved yt-dlp Scripts Library <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#41</span></h3>
+              <input type="search" id="eco-scripts-search" class="tool-input" placeholder="Search saved scripts…" />
+              <div id="eco-scripts-list" class="history-list" style="max-height:220px;overflow-y:auto"></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Appearance, Language &amp; Layout <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#42–#45, #50</span></h3>
+              <div class="field-pair">
+                <label class="field"><span>Language</span>
+                  <select id="eco-lang-select" class="select-compact"><option value="en">English</option><option value="hinglish">Hinglish</option><option value="hi">हिंदी (Hindi)</option></select>
+                </label>
+                <label class="field"><span>Density</span>
+                  <select id="eco-density-select" class="select-compact"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+                </label>
+              </div>
+              <label class="check-inline compact-check"><input type="checkbox" id="eco-split-toggle" /><span class="check-box" aria-hidden="true"></span><span>Split-screen (Builder + Converter visible together)</span></label>
+              <span class="field-sub-label">Accent palette</span>
+              <div class="accent-dots">
+                <button type="button" class="accent-dot-btn" data-accent-pick="vermilion"><span class="accent-swatch" style="background:#c83226"></span>Vermilion</button>
+                <button type="button" class="accent-dot-btn" data-accent-pick="green"><span class="accent-swatch" style="background:#1b6e4c"></span>Tape Green</button>
+                <button type="button" class="accent-dot-btn" data-accent-pick="amber"><span class="accent-swatch" style="background:#b26311"></span>Amber VU</button>
+                <button type="button" class="accent-dot-btn" data-accent-pick="graphite"><span class="accent-swatch" style="background:#302f2d"></span>Graphite</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:4px">
+                <button type="button" class="btn btn-secondary btn-xs" id="eco-export-presets-btn">Export Presets JSON</button>
+                <label class="file-btn">Import Presets JSON<input type="file" id="eco-import-presets-input" accept="application/json,.json" hidden /></label>
+              </div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Local Usage Stats &amp; Offline Cache <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#47, #49</span></h3>
+              <div class="stat-grid" id="eco-usage-stats"></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-secondary btn-xs" id="eco-precache-btn">Pre-cache FFmpeg (~30 MB)</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="eco-clear-cache-btn">Clear caches &amp; stats</button>
+              </div>
+              <div id="eco-cache-status" style="font-size:0.78rem;color:var(--ink-muted)"></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Privacy Checksums &amp; Metadata Stripper <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#55–#56</span></h3>
+              <label class="file-btn">Compute SHA-256 / SHA-1 / SHA-512<input type="file" id="eco-hash-file" hidden /></label>
+              <pre class="conv-log-box mono" id="eco-hash-out" style="margin:0"></pre>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:4px">
+                <label class="file-btn">Strip EXIF / metadata<input type="file" id="eco-strip-file" accept="image/*,audio/*,video/*" hidden /></label>
+                <button type="button" class="btn btn-primary btn-xs" id="eco-strip-btn">Strip &amp; Save Clean</button>
+              </div>
+              <div class="studio-status" id="eco-strip-status" hidden></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Batch Image Converter &amp; Compressor <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#57</span></h3>
+              <label class="file-btn">Pick images<input type="file" id="eco-img-files" multiple accept="image/*" hidden /></label>
+              <div class="field-pair">
+                <label class="field"><span>Format</span><select id="eco-img-fmt" class="select-compact"><option value="webp">WebP</option><option value="jpeg">JPG</option><option value="png">PNG</option></select></label>
+                <label class="field"><span>Quality (10–100)</span><input type="number" id="eco-img-quality" class="tool-input mono" value="85" min="10" max="100" /></label>
+              </div>
+              <button type="button" class="btn btn-primary btn-xs" id="eco-img-btn" style="width:fit-content">Convert Images</button>
+              <div class="studio-status" id="eco-img-status" hidden></div>
+            </div>
+
+            <div class="studio-card">
+              <h3>Companion Extension, Bookmarklet &amp; API Bridge <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#51–#52, #60</span></h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button type="button" class="btn btn-dark btn-xs" id="eco-ext-zip-btn">Download Extension ZIP (MV3)</button>
+                <a class="btn btn-secondary btn-xs" id="eco-bookmarklet" href="#">Send to Downloadbox (drag to bookmarks)</a>
+              </div>
+              <p class="conv-hint">Unzip the extension and load via <code>chrome://extensions</code> → Developer mode → Load unpacked. Android PWA users can use <strong>Share → Downloadbox</strong>.</p>
+              <label class="field"><span>Optional custom API_BASE (own Docker / VPS tunnel)</span>
+                <div style="display:flex;gap:6px">
+                  <input type="url" id="eco-api-base" class="tool-input mono" placeholder="https://api.example.com" />
+                  <button type="button" class="btn btn-secondary btn-xs" id="eco-api-save-btn">Save</button>
+                </div>
+              </label>
+            </div>
+
+            <div class="studio-card full-span">
+              <h3>Browser Capability Diagnostics <span class="mono" style="font-size:0.72rem;color:var(--ink-muted)">#58</span></h3>
+              <div class="stat-grid" id="eco-caps-out" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -908,7 +1332,10 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./offline.js?v=2.1.0" defer></script>
-  <script src="./app.js?v=2.1.1" defer></script>
+  <script src="./offline.js?v=3.0.0" defer></script>
+  <script src="./studio-media.js?v=3.0.0" defer></script>
+  <script src="./power-tools.js?v=3.0.0" defer></script>
+  <script src="./ecosystem.js?v=3.0.0" defer></script>
+  <script src="./app.js?v=3.0.0" defer></script>
 </body>
 </html>

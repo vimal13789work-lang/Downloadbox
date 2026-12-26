@@ -244,7 +244,10 @@
     const input = document.getElementById("cmd-urls-input");
     if (!out || !input) return;
     const rawLines = input.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    out.textContent = buildYtDlpCommand(rawLines);
+    const base = buildYtDlpCommand(rawLines);
+    out.dataset.baseCmd = base;
+    const extra = window.DownloadboxPowerFlags ? window.DownloadboxPowerFlags.getFlags() : [];
+    out.textContent = extra.length ? `${base} ${extra.join(" ")}` : base;
   }
 
   async function fetchOembedPreview(rawUrl) {
@@ -405,7 +408,7 @@
           ? `<span class="track-unavail-tag">Large file (may be slow)</span>`
           : "";
         return `
-          <div class="conv-file-row" data-fid="${escapeHtml(f.id)}">
+          <div class="conv-file-row" draggable="true" data-fid="${escapeHtml(f.id)}">
             <div class="conv-file-top">
               <div class="conv-file-info">
                 <div class="conv-file-name">${escapeHtml(f.file.name)}</div>

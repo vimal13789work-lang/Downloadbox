@@ -213,6 +213,21 @@ def root_offline_script() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "offline.js"), media_type="application/javascript")
 
 
+@app.get("/studio-media.js", include_in_schema=False)
+def root_studio_media() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "studio-media.js"), media_type="application/javascript")
+
+
+@app.get("/power-tools.js", include_in_schema=False)
+def root_power_tools() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "power-tools.js"), media_type="application/javascript")
+
+
+@app.get("/ecosystem.js", include_in_schema=False)
+def root_ecosystem() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "ecosystem.js"), media_type="application/javascript")
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "manifest.webmanifest"), media_type="application/manifest+json")

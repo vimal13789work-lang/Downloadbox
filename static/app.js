@@ -1385,6 +1385,15 @@
   async function checkHealth() {
     try {
       const res = await fetch("/api/health");
+      if (res.status === 404) {
+        el.engineStatusDot.className = "status-dot is-warn";
+        el.engineStatusText.textContent = "Backend not connected";
+        el.ffmpegWarning.hidden = false;
+        el.ffmpegWarning.querySelector(".alert-text").innerHTML =
+          "<strong>Static UI only:</strong> This host is serving the frontend files without the Python <code>yt-dlp</code>/<code>ffmpeg</code> backend (<code>/api/health</code> returned 404). Deploy via Docker/VPS to enable fetching and downloads.";
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.ffmpeg_available) {
         el.engineStatusDot.className = "status-dot is-ready";
@@ -1687,6 +1696,6 @@
 
   // Register PWA service worker
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 })();

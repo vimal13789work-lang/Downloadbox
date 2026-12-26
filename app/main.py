@@ -198,6 +198,16 @@ def read_index(request: Request) -> FileResponse:
     return resp
 
 
+@app.get("/styles.css", include_in_schema=False)
+def root_styles() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "styles.css"), media_type="text/css")
+
+
+@app.get("/app.js", include_in_schema=False)
+def root_script() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "app.js"), media_type="application/javascript")
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "manifest.webmanifest"), media_type="application/manifest+json")

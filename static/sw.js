@@ -1,5 +1,5 @@
-const CACHE_NAME = "downloadbox-shell-v3";
-const SHELL_ASSETS = ["./", "./styles.css?v=2.0.1", "./app.js?v=2.0.1", "./manifest.webmanifest"];
+const CACHE_NAME = "downloadbox-shell-v5";
+const SHELL_ASSETS = ["./", "./styles.css?v=2.1.0", "./offline.js?v=2.1.0", "./app.js?v=2.1.1", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -790,7 +790,7 @@
   }
 
   function updateFormatUI() {
-    document.querySelectorAll(".format-option").forEach((btn) => {
+    document.querySelectorAll(".format-option[data-format]").forEach((btn) => {
       const active = btn.dataset.format === state.format;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", String(active));
@@ -1386,11 +1386,15 @@
     try {
       const res = await fetch("/api/health");
       if (res.status === 404) {
-        el.engineStatusDot.className = "status-dot is-warn";
-        el.engineStatusText.textContent = "Backend not connected";
-        el.ffmpegWarning.hidden = false;
-        el.ffmpegWarning.querySelector(".alert-text").innerHTML =
-          "<strong>Static UI only:</strong> This host is serving the frontend files without the Python <code>yt-dlp</code>/<code>ffmpeg</code> backend (<code>/api/health</code> returned 404). Deploy via Docker/VPS to enable fetching and downloads.";
+        el.engineStatusDot.className = "status-dot is-ready";
+        el.engineStatusText.textContent = "Browser mode · Free";
+        el.ffmpegWarning.hidden = true;
+        el.footerVersions.textContent = "Client-side: ffmpeg.wasm + JSZip + yt-dlp builder";
+        if (window.DownloadboxOffline && typeof window.DownloadboxOffline.activateServerlessMode === "function") {
+          window.DownloadboxOffline.activateServerlessMode();
+          const p = new URLSearchParams(window.location.search).get("url");
+          if (p) window.DownloadboxOffline.setCommandUrl(p);
+        }
         return;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1530,7 +1534,7 @@
     showToast(`Exported ${fmt.toUpperCase()}`);
   });
 
-  document.querySelectorAll(".format-option").forEach((btn) => {
+  document.querySelectorAll(".format-option[data-format]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.format = btn.dataset.format;
       el.presetSelect.value = "";

@@ -35,7 +35,7 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./styles.css?v=2.0.1" />
+  <link rel="stylesheet" href="./styles.css?v=2.1.0" />
 </head>
 <body>
   <div class="page-shell">
@@ -173,6 +173,292 @@
           <span class="alert-text">
             <strong>ffmpeg</strong> was not detected on the server. Audio conversion and high-resolution video merging require ffmpeg.
           </span>
+        </div>
+
+        <p class="serverless-note" id="serverless-badge-row" hidden>
+          Running <strong>100% Free in Browser Mode</strong> (no server needed) — convert local files offline with <code>ffmpeg.wasm</code> or generate ready-to-run <code>yt-dlp</code> commands for YouTube playlists.
+        </p>
+      </section>
+
+      <!-- Zero-Server / Offline Tools (auto-shown on Cloudflare Pages static hosting) -->
+      <section class="workspace-panel serverless-panel" id="serverless-section" aria-label="Browser-side converter and yt-dlp command builder" hidden>
+        <div class="sv-tabs" role="tablist" aria-label="Browser tools">
+          <button type="button" class="sv-tab is-active" role="tab" aria-selected="true" id="sv-tab-cmd">
+            YouTube <code>yt-dlp</code> Builder
+          </button>
+          <button type="button" class="sv-tab" role="tab" aria-selected="false" id="sv-tab-conv">
+            Offline File Converter (<code>ffmpeg.wasm</code>)
+          </button>
+        </div>
+
+        <!-- Shared Format & Studio Options Console -->
+        <div class="format-console">
+          <div class="format-row-top">
+            <div class="format-group">
+              <span class="control-label">Audio formats</span>
+              <div class="format-segmented" role="radiogroup" aria-label="Output audio format">
+                <button type="button" class="format-option is-active" role="radio" aria-checked="true" data-off-fmt="mp3"><span class="fmt-name">MP3</span></button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="wav"><span class="fmt-name">WAV</span></button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="flac"><span class="fmt-name">FLAC</span></button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="m4a"><span class="fmt-name">M4A</span></button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="opus"><span class="fmt-name">OPUS</span></button>
+              </div>
+            </div>
+            <div class="format-group">
+              <span class="control-label">Video formats</span>
+              <div class="format-segmented" role="radiogroup" aria-label="Output video format">
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="mp4"><span class="fmt-name">MP4</span></button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="webm"><span class="fmt-name">WEBM</span></button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-off-fmt="mkv"><span class="fmt-name">MKV</span></button>
+              </div>
+            </div>
+            <div class="format-group" style="min-width:170px">
+              <label class="control-label" for="off-quality-select" id="off-quality-label">Audio bitrate</label>
+              <select id="off-quality-select" class="select-input"></select>
+            </div>
+          </div>
+
+          <details class="sv-advanced">
+            <summary>Studio options (Trim, Speed, Normalize, Tags, Subtitles, SponsorBlock)</summary>
+            <div class="adv-grid sv-adv-grid">
+              <div class="adv-card">
+                <h3>Audio &amp; Effects</h3>
+                <div class="adv-fields">
+                  <div class="field-pair">
+                    <label class="field"><span>Sample rate</span>
+                      <select id="off-sample-rate" class="select-compact">
+                        <option value="44100" selected>44.1 kHz</option>
+                        <option value="48000">48 kHz</option>
+                        <option value="22050">22.05 kHz</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>Channels</span>
+                      <select id="off-channels" class="select-compact">
+                        <option value="stereo" selected>Stereo</option>
+                        <option value="mono">Mono</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="field-pair">
+                    <label class="field"><span>Speed</span>
+                      <select id="off-speed" class="select-compact">
+                        <option value="0.75">0.75×</option>
+                        <option value="1" selected>1× Normal</option>
+                        <option value="1.25">1.25×</option>
+                        <option value="1.5">1.5×</option>
+                        <option value="1.75">1.75×</option>
+                        <option value="2">2×</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>Fade in (s)</span>
+                      <input type="number" id="off-fade-in" class="tool-input mono" min="0" max="30" step="0.5" value="0" />
+                    </label>
+                  </div>
+                  <label class="check-inline compact-check" for="off-normalize">
+                    <input type="checkbox" id="off-normalize" />
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span>Loudness normalize (EBU R128)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="adv-card">
+                <h3>Video &amp; Trim</h3>
+                <div class="adv-fields">
+                  <div class="field-pair">
+                    <label class="field"><span>Codec (yt-dlp)</span>
+                      <select id="off-codec" class="select-compact">
+                        <option value="auto" selected>Auto</option>
+                        <option value="h264">H.264 (AVC)</option>
+                        <option value="vp9_av1">VP9 / AV1</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>FPS cap</span>
+                      <select id="off-fps" class="select-compact">
+                        <option value="best" selected>Best</option>
+                        <option value="30">≤ 30 fps</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="field-pair">
+                    <label class="field"><span>Trim start</span>
+                      <input type="text" id="off-trim-start" class="tool-input mono" placeholder="0:00" />
+                    </label>
+                    <label class="field"><span>Trim end</span>
+                      <input type="text" id="off-trim-end" class="tool-input mono" placeholder="End" />
+                    </label>
+                  </div>
+                  <label class="check-inline compact-check" for="off-split-chapters">
+                    <input type="checkbox" id="off-split-chapters" />
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span>Split chapters (yt-dlp)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="adv-card">
+                <h3>Subtitles &amp; SponsorBlock (yt-dlp)</h3>
+                <div class="adv-fields">
+                  <div class="field-pair">
+                    <label class="field"><span>Subtitles</span>
+                      <select id="off-sub-mode" class="select-compact">
+                        <option value="off" selected>Off</option>
+                        <option value="embed">Embed</option>
+                        <option value="srt">.srt</option>
+                        <option value="vtt">.vtt</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>Language</span>
+                      <select id="off-sub-lang" class="select-compact">
+                        <option value="en" selected>English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="es">Spanish</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
+                        <option value="ja">Japanese</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="chip-group" id="off-sponsorblock-chips">
+                    <label class="chip-check"><input type="checkbox" value="sponsor" /><span>Sponsor</span></label>
+                    <label class="chip-check"><input type="checkbox" value="intro" /><span>Intro</span></label>
+                    <label class="chip-check"><input type="checkbox" value="outro" /><span>Outro</span></label>
+                    <label class="chip-check"><input type="checkbox" value="selfpromo" /><span>Self-promo</span></label>
+                    <label class="chip-check"><input type="checkbox" value="interaction" /><span>Reminders</span></label>
+                    <label class="chip-check"><input type="checkbox" value="filler" /><span>Filler</span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="adv-card">
+                <h3>Metadata &amp; Naming</h3>
+                <div class="adv-fields">
+                  <label class="field"><span>Filename template (yt-dlp)</span>
+                    <select id="off-filename-tpl" class="select-compact">
+                      <option value="{index} - {title}" selected>01 - Title</option>
+                      <option value="{title} - {channel}">Title - Channel</option>
+                      <option value="{channel} - {title}">Channel - Title</option>
+                      <option value="{index}. {title} [{id}]">01. Title [ID]</option>
+                      <option value="{upload_date} - {title}">YYYYMMDD - Title</option>
+                    </select>
+                  </label>
+                  <div class="field-pair">
+                    <label class="field"><span>Artist</span><input type="text" id="off-meta-artist" class="tool-input" placeholder="Optional" /></label>
+                    <label class="field"><span>Album</span><input type="text" id="off-meta-album" class="tool-input" placeholder="Optional" /></label>
+                  </div>
+                  <div class="field-pair">
+                    <label class="field"><span>Year</span><input type="text" id="off-meta-year" class="tool-input mono" placeholder="2026" maxlength="10" /></label>
+                    <label class="field"><span>Genre</span><input type="text" id="off-meta-genre" class="tool-input" placeholder="Optional" /></label>
+                  </div>
+                  <div class="alert-prefs">
+                    <label class="check-inline compact-check" for="off-embed-meta">
+                      <input type="checkbox" id="off-embed-meta" checked />
+                      <span class="check-box" aria-hidden="true"></span>
+                      <span>Embed metadata</span>
+                    </label>
+                    <label class="check-inline compact-check" for="off-embed-thumb">
+                      <input type="checkbox" id="off-embed-thumb" checked />
+                      <span class="check-box" aria-hidden="true"></span>
+                      <span>Embed cover art</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- Panel 1: Smart yt-dlp Command Builder -->
+        <div class="sv-panel" id="sv-panel-cmd">
+          <div class="sv-cmd-controls">
+            <label class="field">
+              <span>YouTube URL(s) — one per line (supports playlists, videos, Shorts &amp; Music)</span>
+              <textarea id="cmd-urls-input" class="sv-textarea mono" rows="3" spellcheck="false" placeholder="https://www.youtube.com/playlist?list=...&#10;https://www.youtube.com/watch?v=..."></textarea>
+            </label>
+
+            <div class="oembed-card" id="cmd-oembed-preview" hidden></div>
+
+            <div class="sv-cmd-opts">
+              <label class="field">
+                <span>Playlist mode</span>
+                <select id="cmd-playlist-mode" class="select-compact">
+                  <option value="auto" selected>Auto-detect</option>
+                  <option value="playlist">Complete playlist</option>
+                  <option value="range">Selective range</option>
+                  <option value="single">Single video only</option>
+                </select>
+              </label>
+              <label class="field" id="cmd-range-wrap" hidden>
+                <span>Track numbers</span>
+                <input type="text" id="cmd-playlist-range" class="tool-input mono" value="1-5, 8" placeholder="1-5, 8, 12-15" />
+              </label>
+              <label class="field">
+                <span>Terminal shell</span>
+                <select id="cmd-shell-select" class="select-compact">
+                  <option value="powershell" selected>Windows PowerShell</option>
+                  <option value="cmd">Windows CMD / .bat</option>
+                  <option value="bash">Mac / Linux (Bash)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="cmd-box-wrap">
+              <pre class="cmd-box mono" id="cmd-output"></pre>
+              <div class="cmd-box-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="cmd-copy-btn">Copy command</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="cmd-download-script-btn">Download script</button>
+              </div>
+            </div>
+
+            <div class="install-bar">
+              <span class="install-label">One-time free PC setup:</span>
+              <button type="button" class="install-pill mono" data-install-copy="winget install yt-dlp.yt-dlp Gyan.FFmpeg">Windows (winget)</button>
+              <button type="button" class="install-pill mono" data-install-copy="brew install yt-dlp ffmpeg">Mac (brew)</button>
+              <button type="button" class="install-pill mono" data-install-copy="sudo apt install -y ffmpeg && pip install -U yt-dlp">Linux (apt + pip)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: Offline File Converter (ffmpeg.wasm) -->
+        <div class="sv-panel" id="sv-panel-conv" hidden>
+          <div class="conv-wrap">
+            <div class="dropzone" id="conv-dropzone" role="button" tabindex="0" aria-label="Drop or select audio/video files to convert offline">
+              <input type="file" id="conv-file-input" multiple accept="audio/*,video/*,.mkv,.flv,.avi,.wmv,.webm,.m4a,.opus,.flac,.wav,.mp3,.mp4,.mov" hidden />
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 16V4" />
+                <path d="m7 9 5-5 5 5" />
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <strong>Drop local audio or video files here</strong>
+              <span>100% offline inside your browser via <code>ffmpeg.wasm</code> — files never leave your device.</span>
+            </div>
+
+            <div class="conv-engine-status" id="conv-engine-status" hidden>
+              <div class="conv-engine-top">
+                <span id="conv-engine-text">Loading FFmpeg engine…</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="conv-engine-fill" style="width:0%"></div></div>
+            </div>
+
+            <div class="conv-file-list" id="conv-file-list"></div>
+
+            <div class="conv-actions-bar" id="conv-actions-bar" hidden>
+              <button type="button" class="btn btn-ghost btn-sm" id="conv-clear-btn">Clear files</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-dark btn-sm" id="conv-zip-btn" hidden>Save all as ZIP</button>
+                <button type="button" class="btn btn-primary btn-sm" id="conv-start-btn">Convert in browser</button>
+              </div>
+            </div>
+
+            <details class="conv-logs-details">
+              <summary>FFmpeg engine logs</summary>
+              <pre class="conv-log-box mono" id="conv-log-box"></pre>
+            </details>
+
+            <p class="conv-hint">
+              First conversion downloads the free ~30 MB <code>ffmpeg.wasm</code> core and caches it in your browser. Best for audio files and video clips under ~250 MB.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -622,6 +908,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=2.0.1" defer></script>
+  <script src="./offline.js?v=2.1.0" defer></script>
+  <script src="./app.js?v=2.1.1" defer></script>
 </body>
 </html>

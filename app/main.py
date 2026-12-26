@@ -208,6 +208,11 @@ def root_script() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "app.js"), media_type="application/javascript")
 
 
+@app.get("/offline.js", include_in_schema=False)
+def root_offline_script() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "offline.js"), media_type="application/javascript")
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest() -> FileResponse:
     return FileResponse(str(STATIC_DIR / "manifest.webmanifest"), media_type="application/manifest+json")

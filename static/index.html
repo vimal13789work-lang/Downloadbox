@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Downloadbox — YouTube Video &amp; Playlist Downloader</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171614'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M8 24h16' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E"
+  />
+  <meta
+    name="description"
+    content="Download complete YouTube playlists, selective videos, or single links in MP3, WAV, or MP4 with live progress tracking and quality controls."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar" id="app-header">
+      <a class="brand" href="/" aria-label="Downloadbox home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11" />
+            <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+            <path d="M5 19h14" />
+          </svg>
+        </span>
+        <span class="brand-name">Downloadbox</span>
+      </a>
+
+      <div class="topbar-meta">
+        <span class="engine-status" id="engine-status" title="Backend media engine status">
+          <span class="status-dot" id="engine-status-dot"></span>
+          <span id="engine-status-text">Checking engine…</span>
+        </span>
+        <button type="button" class="text-btn" id="jump-queue-btn" hidden>
+          Queue <span class="count-chip" id="queue-count-chip">0</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section class="hero" aria-labelledby="hero-title">
+        <h1 id="hero-title">Save YouTube videos &amp; playlists, your way.</h1>
+        <p class="hero-subtitle">
+          Paste any video or playlist link to download the complete collection or pick exact tracks in
+          <strong>MP3</strong>, <strong>WAV</strong>, or <strong>MP4</strong>.
+        </p>
+
+        <form class="url-form" id="inspect-form" novalidate>
+          <label class="sr-only" for="url-input">YouTube video or playlist URL</label>
+          <div class="url-input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </span>
+            <input
+              id="url-input"
+              name="url"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="https://www.youtube.com/playlist?list=... or video link"
+              required
+            />
+            <button type="button" class="inline-action-btn" id="clear-url-btn" hidden aria-label="Clear URL">
+              Clear
+            </button>
+            <button type="button" class="inline-action-btn" id="paste-url-btn" aria-label="Paste URL from clipboard">
+              Paste
+            </button>
+          </div>
+          <button type="submit" class="btn btn-primary btn-inspect" id="inspect-btn">
+            <span class="btn-label">Fetch link</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <p class="hero-note">
+          Supports youtube.com, music.youtube.com, Shorts, and youtu.be · Up to 200 videos per playlist
+        </p>
+
+        <div class="alert alert-error" id="error-banner" role="alert" hidden>
+          <span class="alert-text" id="error-text"></span>
+          <button type="button" class="alert-close" id="error-close-btn" aria-label="Dismiss error">&times;</button>
+        </div>
+
+        <div class="alert alert-warn" id="ffmpeg-warning" role="status" hidden>
+          <span class="alert-text">
+            <strong>ffmpeg</strong> was not detected on the server. MP3/WAV conversion and high-resolution MP4 merging require ffmpeg.
+          </span>
+        </div>
+      </section>
+
+      <!-- Skeleton Loading State -->
+      <section class="workspace-panel skeleton-panel" id="loading-skeleton" aria-hidden="true" hidden>
+        <div class="skel-row skel-title"></div>
+        <div class="skel-row skel-sub"></div>
+        <div class="skel-grid">
+          <div class="skel-item"></div>
+          <div class="skel-item"></div>
+          <div class="skel-item"></div>
+        </div>
+      </section>
+
+      <!-- Inspected Source & Selection Workspace -->
+      <section class="workspace-panel" id="results-section" aria-label="Fetched videos and format options" hidden>
+        <div class="source-header">
+          <div class="source-info">
+            <div class="source-eyebrow">
+              <span class="source-type-label" id="source-type-label">Playlist</span>
+              <span class="meta-sep">·</span>
+              <span class="mono" id="source-meta-count">0 items</span>
+              <span class="meta-sep">·</span>
+              <span class="mono" id="source-meta-duration">—</span>
+            </div>
+            <h2 class="source-title" id="source-title">Untitled</h2>
+            <p class="source-uploader" id="source-uploader"></p>
+          </div>
+
+          <div class="mode-toggle" id="mode-toggle" role="group" aria-label="Link inspection mode" hidden>
+            <button type="button" class="mode-btn" id="mode-playlist-btn" data-mode="playlist">
+              Full playlist
+            </button>
+            <button type="button" class="mode-btn" id="mode-video-btn" data-mode="video">
+              Single video
+            </button>
+          </div>
+        </div>
+
+        <!-- Output Format & Quality Console -->
+        <div class="format-console" aria-label="Download format options">
+          <div class="format-group">
+            <span class="control-label">Format</span>
+            <div class="format-segmented" role="radiogroup" aria-label="Output format" id="format-selector">
+              <button
+                type="button"
+                class="format-option is-active"
+                role="radio"
+                aria-checked="true"
+                data-format="mp3"
+                id="format-mp3-btn"
+              >
+                <span class="fmt-name">MP3</span>
+                <span class="fmt-desc">Audio</span>
+              </button>
+              <button
+                type="button"
+                class="format-option"
+                role="radio"
+                aria-checked="false"
+                data-format="wav"
+                id="format-wav-btn"
+              >
+                <span class="fmt-name">WAV</span>
+                <span class="fmt-desc">Lossless</span>
+              </button>
+              <button
+                type="button"
+                class="format-option"
+                role="radio"
+                aria-checked="false"
+                data-format="mp4"
+                id="format-mp4-btn"
+              >
+                <span class="fmt-name">MP4</span>
+                <span class="fmt-desc">Video</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="format-group format-quality-group">
+            <label class="control-label" for="quality-select" id="quality-label">Audio bitrate</label>
+            <select id="quality-select" class="select-input">
+              <option value="320">320 kbps · High</option>
+              <option value="192" selected>192 kbps · Standard</option>
+              <option value="128">128 kbps · Compact</option>
+            </select>
+            <div class="wav-spec" id="wav-spec" hidden>
+              <span class="mono">PCM · 44.1 kHz · 16-bit Stereo</span>
+            </div>
+          </div>
+
+          <div class="format-group format-extra-group">
+            <span class="control-label">Options</span>
+            <label class="check-inline" for="embed-metadata-checkbox">
+              <input type="checkbox" id="embed-metadata-checkbox" checked />
+              <span class="check-box" aria-hidden="true"></span>
+              <span id="embed-metadata-label">Embed metadata &amp; cover</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Playlist Selection Toolbar -->
+        <div class="selection-toolbar" id="selection-toolbar">
+          <div class="toolbar-left">
+            <label class="check-inline select-all-label" for="select-all-checkbox">
+              <input type="checkbox" id="select-all-checkbox" />
+              <span class="check-box" aria-hidden="true"></span>
+              <span>Select all</span>
+            </label>
+            <span class="selection-stat mono" id="selection-stat">0 of 0 selected</span>
+          </div>
+
+          <div class="toolbar-right" id="playlist-tools">
+            <div class="range-picker">
+              <label class="sr-only" for="range-input">Select track range</label>
+              <input
+                type="text"
+                id="range-input"
+                class="tool-input mono"
+                placeholder="Range e.g. 1-5, 8"
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-secondary btn-xs" id="apply-range-btn">Select</button>
+            </div>
+            <div class="filter-wrap">
+              <label class="sr-only" for="filter-input">Filter videos by title or channel</label>
+              <input
+                type="search"
+                id="filter-input"
+                class="tool-input"
+                placeholder="Filter videos…  (/)"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Track List -->
+        <div class="track-list" id="track-list" role="list"></div>
+        <div class="empty-filter" id="empty-filter" hidden>
+          No videos match your filter. <button type="button" class="link-btn" id="reset-filter-btn">Clear filter</button>
+        </div>
+      </section>
+
+      <!-- Active & Recent Downloads Queue -->
+      <section class="queue-section" id="queue-section" aria-labelledby="queue-heading" hidden>
+        <div class="queue-header">
+          <div>
+            <h2 id="queue-heading">Downloads</h2>
+            <p class="queue-sub">Single videos save directly. Multiple selections bundle cleanly into a ZIP archive.</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" id="clear-finished-btn" hidden>
+            Clear finished
+          </button>
+        </div>
+        <div class="job-list" id="job-list"></div>
+      </section>
+    </main>
+
+    <!-- Sticky Bottom Action Dock -->
+    <div class="action-dock" id="action-dock" role="region" aria-label="Download selection bar" hidden>
+      <div class="action-dock-inner">
+        <div class="dock-summary">
+          <strong id="dock-count">0 videos selected</strong>
+          <span class="dock-detail mono" id="dock-detail">MP3 · 192 kbps</span>
+        </div>
+        <div class="dock-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="dock-clear-btn">Clear</button>
+          <button type="button" class="btn btn-primary btn-download" id="start-download-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v11" />
+              <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+              <path d="M5 19h14" />
+            </svg>
+            <span id="start-download-label">Download</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <span>Downloadbox — Local media utility powered by yt-dlp &amp; ffmpeg</span>
+      <span class="mono" id="footer-versions"></span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

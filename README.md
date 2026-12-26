@@ -1,26 +1,20 @@
 # Downloadbox
 
-A clean, privacy-focused web app to download **complete YouTube playlists**, **selective videos**, or **single links** in **MP3**, **WAV**, or **MP4**.
+A clean, privacy-focused web app to download **complete YouTube playlists**, **batch URLs**, or **selective videos** in **8 audio & video formats** — configured for hosting at **https://download.privacy360.online**.
 
-Configured for hosting at **https://download.privacy360.online** and powered by **FastAPI**, **yt-dlp**, **ffmpeg**, and a zero-build vanilla HTML/CSS/JS interface.
+Powered by **FastAPI**, **yt-dlp**, **ffmpeg**, and a zero-build vanilla HTML/CSS/JS PWA interface.
 
-## Features
+## Highlights (56 Features)
 
-- **Single Video or Full Playlist Inspection** — Paste any `youtube.com`, `music.youtube.com`, Shorts, or `youtu.be` URL. Links containing both a video and a playlist offer a one-click **Full playlist / Single video** toggle.
-- **Complete or Selective Downloads** — Pick exact videos with checkboxes, search/filter by title or channel, select all/none, or enter ranges like `1-5, 8`. Unavailable/private playlist entries are automatically marked and skipped.
-- **Format & Quality Selector**
-  - **MP3** — Audio extraction with selectable bitrate (`320`, `192`, `128` kbps) and optional embedded metadata + cover art.
-  - **WAV** — Uncompressed PCM audio (`44.1 kHz`, 16-bit stereo).
-  - **MP4** — Merged video + audio with selectable quality (`Best available`, `1080p`, `720p`, `480p`, `360p`).
-- **Smart Packaging** — Single videos download directly; multi-video selections automatically bundle into a clean `.zip` archive while also allowing per-track downloads.
-- **Built for Public Hosting** — Anonymous `HttpOnly` session cookies isolate each visitor's download queue and files with zero login required, sliding-window per-IP rate limits prevent abuse, security headers (`HSTS`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`) are enabled, and temporary files auto-expire after 1 hour.
+- **8 Output Formats & Quality Controls:** `MP3`, `WAV`, `FLAC`, `M4A`, `OPUS`, `MP4`, `WEBM`, `MKV` · bitrates (`320`–`96` kbps) · sample rate (`48` / `44.1` / `22.05` kHz) · Stereo/Mono · resolutions up to `4K 2160p` · codec preference (`H.264` / `VP9-AV1`) · `≤30fps` cap · EBU R128 loudness normalization · playback speed (`0.75×`–`2×`) · fade in/out · start/end trimming · live output size estimator.
+- **Smart Input & Inspection:** Single/playlist URL mode · Batch multi-URL mode (up to 20 URLs) · automatic tracking parameter removal (`si=`, `feature=`) · optional auto-fetch on paste · drag-and-drop URLs · shareable `?url=` deep links · local lookup history · **Full playlist / Single video** toggle · rich Video Details & clickable Chapters modal (sets Trim range automatically).
+- **Playlist Selection & Organization:** Master select-all (indeterminate) · Invert selection · Range picker (`1-5, 8`) · Duration filter (`<4m`, `4–20m`, `>20m`) · Sort (`Original`, `Title A–Z/Z–A`, `Shortest/Longest`, `Channel`) · Search filter (`/`) · `Shift+Click` range select · automatic duplicate removal · 5 filename templates with live preview · custom ZIP name & compression (`Store` / `Deflate`).
+- **Subtitles, Metadata & Extras:** Embed metadata & cover art · custom `Artist / Album / Year / Genre` overrides · embedded or sidecar `.srt`/`.vtt` subtitles · standalone transcript extractor (`.srt`, `.vtt`, clean `.txt`) · SponsorBlock segment removal (7 categories) · Split by Chapters · direct thumbnail downloader (`Max / HQ / MQ`) · playlist export (`CSV`, `JSON`, `M3U8`, `TXT`).
+- **Queue, Presets & Experience:** 5 built-in presets + save/delete custom presets · queue filter tabs (`All / Active / Ready / Failed`) · Retry failed items · per-track downloads during batches · export job reports (`JSON / CSV / M3U8`) · Warm Espresso Dark / Light theme (`D`) · auto-download when ready · optional browser notification & Web Audio completion chime · keyboard shortcuts modal (`?`) · live Server Status & disk health modal · installable PWA (`manifest.webmanifest` + `sw.js`) · SEO `robots.txt` & `sitemap.xml`.
 
 ## Hosting on `download.privacy360.online`
 
 ### Option A: Docker Compose + Caddy (automatic HTTPS)
-
-1. Point your DNS **A** (and optional **AAAA**) record for `download.privacy360.online` to your server's IP.
-2. Start Downloadbox with Caddy for automatic Let's Encrypt TLS:
 
 ```bash
 docker compose --profile caddy up -d --build
@@ -32,16 +26,12 @@ docker compose --profile caddy up -d --build
 docker compose up -d --build
 ```
 
-The container binds to `127.0.0.1:8000` by default:
-- **Nginx:** Copy [deploy/nginx.conf](deploy/nginx.conf) to `/etc/nginx/sites-available/download.privacy360.online`, symlink to `sites-enabled`, reload Nginx, and issue TLS with `sudo certbot --nginx -d download.privacy360.online`.
-- **Cloudflare Tunnel:** Route `download.privacy360.online` → `http://127.0.0.1:8000`.
+- **Nginx:** copy [deploy/nginx.conf](deploy/nginx.conf) and run `sudo certbot --nginx -d download.privacy360.online`.
+- **Cloudflare Tunnel:** route `download.privacy360.online` → `http://127.0.0.1:8000`.
 
-### Important note about YouTube on VPS / cloud IPs
+### YouTube cookies on VPS / datacenter IPs
 
-YouTube frequently rate-limits or triggers bot checks (`HTTP 403` / *"Sign in to confirm you're not a bot"*) on datacenter IPs. If that happens on your server:
-1. Export a Netscape-format `cookies.txt` file from a browser session (ideally a dedicated account).
-2. Mount it into the container (see the commented lines in [docker-compose.yml](docker-compose.yml)) and set `YTDLP_COOKIES_FILE=/app/cookies/cookies.txt`.
-3. Rebuild periodically (`docker compose build --no-cache`) to keep `yt-dlp` up to date with YouTube changes.
+If YouTube flags your server IP (`HTTP 403` / bot check), mount a Netscape-format `cookies.txt` file (see [docker-compose.yml](docker-compose.yml)) and set `YTDLP_COOKIES_FILE=/app/cookies/cookies.txt`. Rebuild periodically (`docker compose build --no-cache`) to keep `yt-dlp` updated.
 
 ## Local Development
 
@@ -50,50 +40,28 @@ chmod +x run.sh
 ./run.sh
 ```
 
-Or manually:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Open **http://localhost:8000**. Requires **Python 3.10+** and **ffmpeg**.
-
-## Environment Variables
-
-See [.env.example](.env.example) for all options:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `PUBLIC_URL` | `https://download.privacy360.online` | Public canonical URL |
-| `PORT` | `8000` | Server port |
-| `DOWNLOAD_DIR` | `./downloads` | Temporary download directory (auto-cleaned on startup & expiry) |
-| `TRUST_PROXY_HEADERS` | `1` | Trust `CF-Connecting-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto` from reverse proxy |
-| `JOB_TTL_SECONDS` | `3600` | Seconds before finished jobs and files are deleted |
-| `MAX_ACTIVE_JOBS` | `12` | Concurrent queued/running job limit |
-| `MAX_WORKERS` | `3` | Background download worker threads |
-| `MAX_PLAYLIST_ITEMS` | `200` | Maximum playlist entries inspected per request |
-| `INSPECT_RATE_LIMIT` | `25` | Per-IP `/api/inspect` requests per minute (`0` disables) |
-| `JOB_RATE_LIMIT` | `12` | Per-IP `POST /api/jobs` requests per minute (`0` disables) |
-| `ENABLE_API_DOCS` | `0` | Set to `1` to expose `/docs` and `/redoc` |
-| `YTDLP_COOKIES_FILE` | *(unset)* | Optional path to a Netscape `cookies.txt` file |
+Open **http://localhost:8000** (requires **Python 3.10+** and **ffmpeg**).
 
 ## API Endpoints
-
-All `/api/jobs*` endpoints are scoped to the caller's anonymous `HttpOnly` `downloadbox_sid` session cookie.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Check `yt-dlp` and `ffmpeg` availability |
-| `POST` | `/api/inspect` | Fetch metadata for a YouTube video or playlist URL |
-| `POST` | `/api/jobs` | Create a background download job |
-| `GET` | `/api/jobs` | List the current session's active and recent jobs |
+| `GET` | `/api/stats` | Session count, queue capacity, disk free/used, TTL |
+| `POST` | `/api/inspect` | Inspect a YouTube video or playlist URL |
+| `POST` | `/api/inspect/batch` | Inspect up to 20 URLs concurrently |
+| `POST` | `/api/estimate` | Estimate output size for selected items & format |
+| `POST` | `/api/export/playlist` | Export inspected playlist as CSV, JSON, M3U8, or TXT |
+| `GET` | `/api/thumbnail` | Download YouTube thumbnail (`max`, `hq`, `mq`) |
+| `POST` | `/api/subtitles` | Extract standalone subtitles/transcript (`.srt`, `.vtt`, `.txt`) |
+| `POST` | `/api/jobs` | Queue a download job with full processing options |
+| `GET` | `/api/jobs` | List current session's jobs |
 | `GET` | `/api/jobs/{job_id}` | Poll live status and per-item progress |
+| `POST` | `/api/jobs/{job_id}/retry` | Retry only failed/cancelled items |
+| `GET` | `/api/jobs/{job_id}/export` | Export job report as JSON, CSV, or M3U8 |
 | `POST` | `/api/jobs/{job_id}/cancel` | Cancel an active job |
-| `DELETE` | `/api/jobs/{job_id}` | Delete a job and clean up its temporary files |
-| `GET` | `/api/jobs/{job_id}/download` | Download the final media file or ZIP archive |
+| `DELETE` | `/api/jobs/{job_id}` | Delete a job and remove its temporary files |
+| `GET` | `/api/jobs/{job_id}/download` | Download final media file or ZIP archive |
 | `GET` | `/api/jobs/{job_id}/items/{index}/download` | Download an individual completed item |
 
 ## License

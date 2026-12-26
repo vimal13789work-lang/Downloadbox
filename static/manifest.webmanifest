@@ -1,0 +1,17 @@
+{
+  "name": "Downloadbox",
+  "short_name": "Downloadbox",
+  "description": "Download complete YouTube playlists or selective videos in MP3, WAV, FLAC, M4A, OPUS, MP4, WEBM, or MKV.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#171614",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='44' fill='%23171614'/%3E%3Cpath d='M96 42v72m0 0-30-30m30 30 30-30M48 144h96' stroke='%23ffffff' stroke-width='15' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

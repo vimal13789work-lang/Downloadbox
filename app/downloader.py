@@ -20,14 +20,20 @@ from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 
+from app.extras import parse_timestamp
 from app.models import (
+    ChapterItem,
     CreateJobRequest,
+    DownloadItemInput,
     HealthResponse,
     InspectMode,
     InspectResponse,
     JobItemState,
     JobState,
     OutputFormat,
+    ProcessingOptions,
+    StatsResponse,
+    SubtitleInfo,
     VideoItem,
 )
 
@@ -41,6 +47,9 @@ ALLOWED_YOUTUBE_HOSTS = {
     "youtu.be",
     "www.youtu.be",
 }
+
+AUDIO_FORMATS = {"mp3", "wav", "flac", "m4a", "opus"}
+VIDEO_FORMATS = {"mp4", "webm", "mkv"}
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DOWNLOAD_ROOT = Path(os.environ.get("DOWNLOAD_DIR", str(BASE_DIR / "downloads"))).resolve()
@@ -108,7 +117,7 @@ def sanitize_filename(name: str, fallback: str = "download", max_len: int = 100)
 
 
 def parse_youtube_url(raw_url: str) -> tuple[str, Optional[str], Optional[str]]:
-    """Validate a YouTube URL and return (normalized_url, video_id, playlist_id)."""
+    """Validate and clean a YouTube URL, returning (normalized_url, video_id, playlist_id)."""
     url = (raw_url or "").strip()
     if not url:
         raise ValidationError("Please enter a YouTube video or playlist URL.")
@@ -131,7 +140,7 @@ def parse_youtube_url(raw_url: str) -> tuple[str, Optional[str], Optional[str]]:
     if host in ("youtu.be", "www.youtu.be"):
         candidate = parsed.path.strip("/").split("/")[0]
         video_id = candidate or None
-    elif parsed.path.startswith("/shorts/") or parsed.path.startswith("/embed/") or parsed.path.startswith("/live/"):
+    elif parsed.path.startswith(("/shorts/", "/embed/", "/live/")):
         parts = [p for p in parsed.path.split("/") if p]
         if len(parts) >= 2:
             video_id = parts[1]
@@ -141,7 +150,17 @@ def parse_youtube_url(raw_url: str) -> tuple[str, Optional[str], Optional[str]]:
     if not video_id and not playlist_id and not parsed.path.startswith("/playlist"):
         raise ValidationError("Please paste a specific YouTube video or playlist URL.")
 
-    return url, video_id, playlist_id
+    # Return cleaned URL without tracking params like si=, feature=, pp=
+    if playlist_id and not video_id:
+        clean_url = f"https://www.youtube.com/playlist?list={playlist_id}"
+    elif video_id and playlist_id:
+        clean_url = f"https://www.youtube.com/watch?v={video_id}&list={playlist_id}"
+    elif video_id:
+        clean_url = f"https://www.youtube.com/watch?v={video_id}"
+    else:
+        clean_url = url
+
+    return clean_url, video_id, playlist_id
 
 
 def _pick_thumbnail(entry: dict[str, Any], video_id: Optional[str] = None) -> Optional[str]:
@@ -176,13 +195,7 @@ def _detect_ffmpeg() -> tuple[bool, Optional[str]]:
     if not path:
         return False, None
     try:
-        out = subprocess.run(
-            [path, "-version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
+        out = subprocess.run([path, "-version"], capture_output=True, text=True, timeout=5, check=False)
         first_line = (out.stdout or "").splitlines()[0] if out.stdout else None
         if first_line:
             match = re.search(r"ffmpeg version\s+([^\s]+)", first_line)
@@ -201,14 +214,113 @@ def _clean_yt_error(exc: Exception) -> str:
     return msg or "Unexpected error while processing video."
 
 
-def _quality_label(fmt: OutputFormat, audio_bitrate: str, video_quality: str) -> str:
-    if fmt == "mp3":
-        return f"MP3 · {audio_bitrate} kbps"
+def _dir_size_bytes(directory: Path) -> int:
+    total = 0
+    if not directory.exists():
+        return 0
+    for p in directory.rglob("*"):
+        if p.is_file():
+            try:
+                total += p.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def _quality_label(fmt: OutputFormat, audio_bitrate: str, video_quality: str, opts: ProcessingOptions) -> str:
+    fmt_up = fmt.upper()
     if fmt == "wav":
-        return "WAV · PCM Lossless"
-    if video_quality == "best":
-        return "MP4 · Best available"
-    return f"MP4 · {video_quality}p"
+        ch = "Mono" if opts.channels == "mono" else "Stereo"
+        sr = f"{int(opts.sample_rate) / 1000:g} kHz"
+        return f"WAV · {sr} {ch}"
+    if fmt == "flac":
+        ch = "Mono" if opts.channels == "mono" else "Stereo"
+        return f"FLAC · Lossless {ch}"
+    if fmt in ("mp3", "m4a", "opus"):
+        ch = " Mono" if opts.channels == "mono" else ""
+        return f"{fmt_up} · {audio_bitrate} kbps{ch}"
+    res = "Best" if video_quality == "best" else f"{video_quality}p"
+    return f"{fmt_up} · {res}"
+
+
+def _build_options_summary(opts: ProcessingOptions, fmt: OutputFormat) -> list[str]:
+    tags: list[str] = []
+    if opts.trim_start or opts.trim_end:
+        tags.append(f"Trim {opts.trim_start or '0:00'}–{opts.trim_end or 'end'}")
+    if opts.normalize_audio:
+        tags.append("Normalized")
+    if abs(opts.speed - 1.0) > 0.01:
+        tags.append(f"{opts.speed:g}× speed")
+    if opts.fade_in > 0 or opts.fade_out > 0:
+        tags.append(f"Fade {opts.fade_in:g}s/{opts.fade_out:g}s")
+    if opts.subtitle_mode != "off":
+        tags.append(f"Subs: {opts.subtitle_mode.upper()} ({opts.subtitle_lang})")
+    if opts.sponsorblock_categories:
+        tags.append(f"SponsorBlock ({len(opts.sponsorblock_categories)})")
+    if opts.split_chapters:
+        tags.append("Split chapters")
+    if fmt in VIDEO_FORMATS and opts.video_codec != "auto":
+        tags.append("H.264" if opts.video_codec == "h264" else "VP9/AV1")
+    if fmt in VIDEO_FORMATS and opts.fps_cap == "30":
+        tags.append("≤30fps")
+    if opts.metadata_overrides and any(
+        [opts.metadata_overrides.artist, opts.metadata_overrides.album, opts.metadata_overrides.year, opts.metadata_overrides.genre]
+    ):
+        tags.append("Custom tags")
+    return tags
+
+
+def _extract_chapters(info: dict[str, Any]) -> list[ChapterItem]:
+    raw = info.get("chapters") or []
+    chapters: list[ChapterItem] = []
+    for ch in raw:
+        if not isinstance(ch, dict):
+            continue
+        start = float(ch.get("start_time") or 0.0)
+        end = float(ch.get("end_time") or start)
+        chapters.append(
+            ChapterItem(
+                title=str(ch.get("title") or "Chapter"),
+                start_time=start,
+                end_time=end,
+                start_text=format_duration(start),
+                end_text=format_duration(end),
+            )
+        )
+    return chapters
+
+
+def _extract_subtitles(info: dict[str, Any]) -> list[SubtitleInfo]:
+    result: list[SubtitleInfo] = []
+    seen: set[str] = set()
+    for is_auto, key in ((False, "subtitles"), (True, "automatic_captions")):
+        subs = info.get(key) or {}
+        if not isinstance(subs, dict):
+            continue
+        for code, entries in subs.items():
+            if code in seen or code == "live_chat":
+                continue
+            name = code
+            if isinstance(entries, list) and entries and isinstance(entries[0], dict):
+                name = str(entries[0].get("name") or code)
+            seen.add(code)
+            result.append(SubtitleInfo(code=code, name=name, is_auto=is_auto))
+    # Prioritize common languages first
+    priority = {"en": 0, "en-US": 1, "hi": 2, "es": 3, "fr": 4, "de": 5, "ja": 6}
+    result.sort(key=lambda s: (1 if s.is_auto else 0, priority.get(s.code, 99), s.code))
+    return result[:24]
+
+
+def _extract_heights(info: dict[str, Any]) -> list[int]:
+    formats = info.get("formats") or []
+    heights = {
+        int(f["height"])
+        for f in formats
+        if isinstance(f, dict) and isinstance(f.get("height"), int) and f.get("vcodec") not in (None, "none")
+    }
+    standard = [2160, 1440, 1080, 720, 480, 360, 240]
+    found = [h for h in standard if h in heights]
+    return found or sorted(heights, reverse=True)[:6]
 
 
 def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResponse:
@@ -216,7 +328,6 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
     url, video_id, playlist_id = parse_youtube_url(raw_url)
     has_playlist_context = bool(playlist_id)
 
-    # Determine whether to inspect as a playlist or single video.
     is_mix = bool(playlist_id and playlist_id.startswith("RD"))
     if mode == "playlist":
         if not playlist_id:
@@ -267,17 +378,19 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
     if target_as_playlist or info.get("_type") == "playlist":
         raw_entries = info.get("entries") or []
         items: list[VideoItem] = []
+        seen_ids: set[str] = set()
         total_duration = 0
-        for idx, entry in enumerate(raw_entries, start=1):
+        idx = 1
+        for entry in raw_entries:
             if not isinstance(entry, dict):
                 continue
             eid = str(entry.get("id") or f"item-{idx}")
+            if eid in seen_ids:
+                continue
+            seen_ids.add(eid)
             entry_url = entry.get("url") or ""
             if not entry_url.startswith("http"):
-                if re.fullmatch(r"[A-Za-z0-9_-]{11}", eid):
-                    entry_url = f"https://www.youtube.com/watch?v={eid}"
-                else:
-                    entry_url = ""
+                entry_url = f"https://www.youtube.com/watch?v={eid}" if re.fullmatch(r"[A-Za-z0-9_-]{11}", eid) else ""
             duration = entry.get("duration")
             dur_int = int(round(duration)) if isinstance(duration, (int, float)) and duration >= 0 else None
             available = bool(entry_url) and not _is_unavailable_entry(entry)
@@ -295,8 +408,11 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
                     thumbnail=_pick_thumbnail(entry, eid),
                     availability=entry.get("availability"),
                     is_available=available,
+                    upload_date=entry.get("upload_date"),
+                    view_count=entry.get("view_count"),
                 )
             )
+            idx += 1
         if not items:
             raise ExtractionError("This playlist appears to be empty or private.")
 
@@ -317,6 +433,10 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
     vid = str(info.get("id") or video_id or "video")
     dur = info.get("duration")
     dur_int = int(round(dur)) if isinstance(dur, (int, float)) and dur >= 0 else None
+    desc = str(info.get("description") or "").strip()
+    if len(desc) > 1200:
+        desc = desc[:1200].rstrip() + "…"
+
     item = VideoItem(
         id=vid,
         index=1,
@@ -328,6 +448,16 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
         thumbnail=_pick_thumbnail(info, vid),
         availability=info.get("availability"),
         is_available=True,
+        upload_date=info.get("upload_date"),
+        view_count=info.get("view_count"),
+        like_count=info.get("like_count"),
+        description=desc or None,
+        tags=list(info.get("tags") or [])[:12],
+        categories=list(info.get("categories") or [])[:4],
+        is_live=bool(info.get("is_live")),
+        chapters=_extract_chapters(info),
+        available_heights=_extract_heights(info),
+        subtitles=_extract_subtitles(info),
     )
     return InspectResponse(
         source_type="video",
@@ -342,6 +472,77 @@ def inspect_youtube_url(raw_url: str, mode: InspectMode = "auto") -> InspectResp
         total_duration_text=format_duration(dur_int),
         items=[item],
     )
+
+
+def inspect_batch_urls(raw_urls: list[str]) -> InspectResponse:
+    """Inspect multiple YouTube video URLs concurrently and deduplicate them."""
+    cleaned: list[str] = []
+    seen_input: set[str] = set()
+    errors: list[str] = []
+    for raw in raw_urls:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            url, _, _ = parse_youtube_url(raw)
+            if url not in seen_input:
+                seen_input.add(url)
+                cleaned.append(url)
+        except ValidationError as exc:
+            errors.append(f"{raw}: {exc}")
+
+    if not cleaned:
+        raise ValidationError(errors[0] if errors else "Paste at least one valid YouTube URL.")
+
+    items: list[VideoItem] = []
+    seen_ids: set[str] = set()
+
+    def _fetch_one(u: str) -> Optional[InspectResponse]:
+        return inspect_youtube_url(u, mode="video")
+
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="batch_inspect") as pool:
+        futures = [(u, pool.submit(_fetch_one, u)) for u in cleaned[:20]]
+        for u, fut in futures:
+            try:
+                res = fut.result(timeout=25)
+                if res and res.items:
+                    it = res.items[0]
+                    if it.id in seen_ids:
+                        continue
+                    seen_ids.add(it.id)
+                    it.index = len(items) + 1
+                    items.append(it)
+            except Exception as exc:
+                errors.append(f"{u}: {_clean_yt_error(exc)}")
+
+    if not items:
+        raise ExtractionError(errors[0] if errors else "Could not inspect any of the provided URLs.")
+
+    total_dur = sum(i.duration or 0 for i in items if i.is_available)
+    return InspectResponse(
+        source_type="batch",
+        title=f"Batch Queue ({len(items)} videos)",
+        uploader=None,
+        webpage_url=items[0].url,
+        has_playlist_context=False,
+        item_count=len(items),
+        total_duration=total_dur,
+        total_duration_text=format_duration(total_dur) if total_dur > 0 else "—",
+        errors=errors,
+        items=items,
+    )
+
+
+def _format_outtmpl_stem(template: str, index: int, pad_width: int) -> str:
+    idx_str = f"{index:0{pad_width}d}"
+    mapping = {
+        "{index} - {title}": f"{idx_str} - %(title).90s",
+        "{title} - {channel}": "%(title).80s - %(uploader).35s",
+        "{channel} - {title}": "%(uploader).35s - %(title).80s",
+        "{index}. {title} [{id}]": f"{idx_str}. %(title).80s [%(id)s]",
+        "{upload_date} - {title}": "%(upload_date|00000000)s - %(title).85s",
+    }
+    return mapping.get(template, f"{idx_str} - %(title).90s")
 
 
 @dataclass
@@ -365,7 +566,6 @@ class DownloadManager:
         self._cleanup_orphaned_dirs()
 
     def _cleanup_orphaned_dirs(self) -> None:
-        """Remove leftover job directories from prior server runs."""
         if not DOWNLOAD_ROOT.exists():
             return
         for entry in DOWNLOAD_ROOT.iterdir():
@@ -386,6 +586,30 @@ class DownloadManager:
             active_jobs=active,
         )
 
+    def stats(self, owner_id: Optional[str]) -> StatsResponse:
+        ffmpeg_ok, ffmpeg_ver = _detect_ffmpeg()
+        with self._lock:
+            active = sum(
+                1 for rec in self._jobs.values() if rec.state.status in ("queued", "running", "packaging")
+            )
+            session_jobs = [r for r in self._jobs.values() if owner_id and r.owner_id == owner_id]
+            session_completed = sum(r.state.completed_items for r in session_jobs)
+        usage = shutil.disk_usage(DOWNLOAD_ROOT)
+        return StatsResponse(
+            status="ok",
+            yt_dlp_version=yt_dlp.version.__version__,
+            ffmpeg_available=ffmpeg_ok,
+            ffmpeg_version=ffmpeg_ver,
+            active_jobs=active,
+            max_active_jobs=MAX_ACTIVE_JOBS,
+            session_jobs=len(session_jobs),
+            session_completed_items=session_completed,
+            disk_free_bytes=usage.free,
+            disk_total_bytes=usage.total,
+            downloads_bytes=_dir_size_bytes(DOWNLOAD_ROOT),
+            job_ttl_minutes=max(1, JOB_TTL_SECONDS // 60),
+        )
+
     def _cleanup_expired_jobs(self) -> None:
         now = time.time()
         to_remove: list[tuple[str, Path]] = []
@@ -398,10 +622,20 @@ class DownloadManager:
         for _, path in to_remove:
             shutil.rmtree(path, ignore_errors=True)
 
+    def _validate_trim(self, opts: ProcessingOptions) -> tuple[Optional[float], Optional[float]]:
+        try:
+            start = parse_timestamp(opts.trim_start)
+            end = parse_timestamp(opts.trim_end)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if start is not None and end is not None and end <= start:
+            raise ValidationError("Trim end time must be greater than start time.")
+        return start, end
+
     def create_job(self, req: CreateJobRequest, owner_id: str) -> JobState:
         self._cleanup_expired_jobs()
+        self._validate_trim(req.options)
 
-        # Deduplicate while preserving selection order & validate every URL
         seen_ids: set[str] = set()
         validated_items: list[JobItemState] = []
         for item in req.items:
@@ -414,6 +648,8 @@ class DownloadManager:
                     id=item.id,
                     title=item.title.strip() or "Untitled video",
                     url=parsed_url,
+                    channel=item.channel,
+                    upload_date=item.upload_date,
                 )
             )
         if not validated_items:
@@ -447,11 +683,12 @@ class DownloadManager:
                 job_id=job_id,
                 status="queued",
                 format=req.format,
-                quality_label=_quality_label(req.format, req.audio_bitrate, req.video_quality),
+                quality_label=_quality_label(req.format, req.audio_bitrate, req.video_quality, req.options),
                 bundle_name=default_bundle,
                 total_items=len(validated_items),
                 created_at=now,
                 updated_at=now,
+                options_summary=_build_options_summary(req.options, req.format),
                 items=validated_items,
             )
             record = _JobRecord(state=state, request=req, owner_id=owner_id, work_dir=work_dir)
@@ -459,6 +696,33 @@ class DownloadManager:
 
         self._executor.submit(self._run_job, job_id)
         return state.model_copy(deep=True)
+
+    def retry_failed(self, job_id: str, owner_id: str) -> Optional[JobState]:
+        """Create a new job containing only the failed or cancelled items from an existing job."""
+        with self._lock:
+            rec = self._jobs.get(job_id)
+            if not rec or rec.owner_id != owner_id:
+                return None
+            failed_items = [
+                DownloadItemInput(
+                    id=it.id,
+                    title=it.title,
+                    url=it.url,
+                    channel=it.channel,
+                    upload_date=it.upload_date,
+                )
+                for it in rec.state.items
+                if it.status in ("failed", "cancelled")
+            ]
+            if not failed_items:
+                raise ValidationError("There are no failed items to retry in this job.")
+            new_req = rec.request.model_copy(
+                update={
+                    "items": failed_items,
+                    "bundle_name": f"{rec.state.bundle_name} (retry)",
+                }
+            )
+        return self.create_job(new_req, owner_id=owner_id)
 
     def get_job(self, job_id: str, owner_id: str) -> Optional[JobState]:
         self._cleanup_expired_jobs()
@@ -477,7 +741,7 @@ class DownloadManager:
                 if rec.owner_id == owner_id
             ]
         jobs.sort(key=lambda j: j.created_at, reverse=True)
-        return jobs[:25]
+        return jobs[:30]
 
     def cancel_job(self, job_id: str, owner_id: str) -> Optional[JobState]:
         with self._lock:
@@ -549,22 +813,137 @@ class DownloadManager:
         rec.state.overall_progress = round(sum_pct / total, 1)
         rec.state.updated_at = time.time()
 
+    def _build_ffmpeg_args(self, req: CreateJobRequest, include_audio_filters: bool = True) -> list[str]:
+        opts = req.options
+        args: list[str] = []
+
+        if req.format in AUDIO_FORMATS:
+            args.extend(["-ar", opts.sample_rate])
+            args.extend(["-ac", "1" if opts.channels == "mono" else "2"])
+
+        if include_audio_filters:
+            af_filters: list[str] = []
+            if abs(opts.speed - 1.0) > 0.01:
+                spd = min(max(opts.speed, 0.5), 2.0)
+                af_filters.append(f"atempo={spd:.2f}")
+            if opts.fade_in > 0:
+                af_filters.append(f"afade=t=in:st=0:d={opts.fade_in:.2f}")
+            if opts.normalize_audio:
+                af_filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+            if af_filters:
+                args.extend(["-af", ",".join(af_filters)])
+
+        # Custom metadata overrides
+        if req.embed_metadata and opts.metadata_overrides:
+            ov = opts.metadata_overrides
+            if ov.artist:
+                args.extend(["-metadata", f"artist={ov.artist.strip()}"])
+            if ov.album:
+                args.extend(["-metadata", f"album={ov.album.strip()}"])
+            if ov.year:
+                args.extend(["-metadata", f"date={ov.year.strip()}"])
+            if ov.genre:
+                args.extend(["-metadata", f"genre={ov.genre.strip()}"])
+
+        return args
+
+    def _apply_video_post_effects(self, input_path: Path, req: CreateJobRequest) -> Path:
+        """Apply fade-out or video speed changes cleanly via ffmpeg when requested."""
+        opts = req.options
+        needs_fade_out = opts.fade_out > 0 and req.format in AUDIO_FORMATS
+        needs_video_speed = req.format in VIDEO_FORMATS and abs(opts.speed - 1.0) > 0.01
+        if not needs_fade_out and not needs_video_speed:
+            return input_path
+
+        out_path = input_path.with_name(f"{input_path.stem}.fx{input_path.suffix}")
+        try:
+            if needs_fade_out:
+                probe = subprocess.run(
+                    [
+                        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                        "-of", "default=noprint_wrappers=1:nokey=1", str(input_path),
+                    ],
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                dur = float((probe.stdout or "0").strip() or 0)
+                if dur > opts.fade_out + 0.5:
+                    st = max(0.0, dur - opts.fade_out)
+                    cmd = [
+                        "ffmpeg", "-y", "-i", str(input_path),
+                        "-af", f"afade=t=out:st={st:.2f}:d={opts.fade_out:.2f}",
+                        str(out_path),
+                    ]
+                    res = subprocess.run(cmd, capture_output=True, timeout=120, check=False)
+                    if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 1000:
+                        out_path.replace(input_path)
+                        return input_path
+
+            if needs_video_speed:
+                spd = min(max(opts.speed, 0.5), 2.0)
+                pts = 1.0 / spd
+                cmd = [
+                    "ffmpeg", "-y", "-i", str(input_path),
+                    "-filter_complex", f"[0:v]setpts={pts:.4f}*PTS[v];[0:a]atempo={spd:.2f}[a]",
+                    "-map", "[v]", "-map", "[a]",
+                    str(out_path),
+                ]
+                res = subprocess.run(cmd, capture_output=True, timeout=300, check=False)
+                if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 1000:
+                    out_path.replace(input_path)
+                    return input_path
+        except Exception as exc:
+            logger.warning("Post-effect skipped for %s: %s", input_path.name, exc)
+        finally:
+            if out_path.exists():
+                out_path.unlink(missing_ok=True)
+        return input_path
+
+    def _build_video_format_selector(self, req: CreateJobRequest) -> str:
+        opts = req.options
+        h_filter = "" if req.video_quality == "best" else f"[height<={req.video_quality}]"
+        fps_filter = "[fps<=30]" if opts.fps_cap == "30" else ""
+
+        if opts.video_codec == "h264":
+            return (
+                f"bestvideo{h_filter}{fps_filter}[vcodec^=avc]+bestaudio[ext=m4a]/"
+                f"bestvideo{h_filter}{fps_filter}+bestaudio/"
+                f"bestvideo{h_filter}+bestaudio/best"
+            )
+        if opts.video_codec == "vp9_av1":
+            return (
+                f"bestvideo{h_filter}{fps_filter}[vcodec~='^(vp9|av01)']+bestaudio/"
+                f"bestvideo{h_filter}{fps_filter}+bestaudio/"
+                f"bestvideo{h_filter}+bestaudio/best"
+            )
+        if req.format == "webm":
+            return (
+                f"bestvideo{h_filter}{fps_filter}[ext=webm]+bestaudio[ext=webm]/"
+                f"bestvideo{h_filter}{fps_filter}+bestaudio/best"
+            )
+        return (
+            f"bestvideo{h_filter}{fps_filter}[ext=mp4]+bestaudio[ext=m4a]/"
+            f"bestvideo{h_filter}{fps_filter}+bestaudio/"
+            f"best{h_filter}/best"
+        )
+
     def _build_ydl_opts(
         self,
         req: CreateJobRequest,
         item_dir: Path,
-        prefix: str,
+        index: int,
+        pad_width: int,
         hook: Any,
         pp_hook: Any,
         include_thumbnail: bool = True,
     ) -> dict[str, Any]:
-        safe_prefix = f"{prefix} - " if prefix else ""
+        proc = req.options
+        stem = _format_outtmpl_stem(proc.filename_template, index, pad_width)
         opts: dict[str, Any] = {
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
             "no_color": True,
-            "outtmpl": str(item_dir / f"{safe_prefix}%(title).90s.%(ext)s"),
+            "outtmpl": str(item_dir / f"{stem}.%(ext)s"),
             "restrictfilenames": False,
             "windowsfilenames": True,
             "progress_hooks": [hook],
@@ -574,63 +953,103 @@ class DownloadManager:
             "socket_timeout": 30,
         }
 
+        # Trim time range via yt-dlp native download_ranges
+        trim_start, trim_end = self._validate_trim(proc)
+        if trim_start is not None or trim_end is not None:
+            from yt_dlp.utils import download_range_func
+            opts["download_ranges"] = download_range_func(
+                None, [(trim_start or 0.0, trim_end if trim_end is not None else float("inf"))]
+            )
+            opts["force_keyframes_at_cuts"] = True
+
         postprocessors: list[dict[str, Any]] = []
-        if req.format == "mp3":
+
+        # SponsorBlock segment removal
+        if proc.sponsorblock_categories:
+            postprocessors.append({
+                "key": "SponsorBlock",
+                "categories": list(proc.sponsorblock_categories),
+                "when": "after_filter",
+            })
+            postprocessors.append({
+                "key": "ModifyChapters",
+                "remove_sponsor_segments": list(proc.sponsorblock_categories),
+            })
+
+        if req.format in AUDIO_FORMATS:
             opts["format"] = "bestaudio/best"
-            postprocessors.append(
-                {
-                    "key": "FFmpegExtractAudio",
-                    "preferredcodec": "mp3",
-                    "preferredquality": req.audio_bitrate,
-                }
-            )
+            pp_extract: dict[str, Any] = {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": req.format,
+            }
+            if req.format in ("mp3", "m4a", "opus"):
+                pp_extract["preferredquality"] = req.audio_bitrate
+            postprocessors.append(pp_extract)
+
+            ff_args = self._build_ffmpeg_args(req, include_audio_filters=True)
+            if ff_args:
+                opts["postprocessor_args"] = {"ExtractAudio": ff_args, "ffmpeg": ff_args}
+
             if req.embed_metadata:
                 postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
-                if include_thumbnail:
-                    opts["writethumbnail"] = True
-                    postprocessors.append({"key": "EmbedThumbnail"})
-        elif req.format == "wav":
-            opts["format"] = "bestaudio/best"
-            postprocessors.append(
-                {
-                    "key": "FFmpegExtractAudio",
-                    "preferredcodec": "wav",
-                }
-            )
-            opts["postprocessor_args"] = {"ffmpeg": ["-ar", "44100", "-ac", "2"]}
+            if req.embed_thumbnail and include_thumbnail and req.format in ("mp3", "m4a", "flac", "opus"):
+                opts["writethumbnail"] = True
+                postprocessors.append({"key": "EmbedThumbnail"})
+
+            if proc.split_chapters:
+                postprocessors.append({"key": "FFmpegSplitChapters", "force_keyframes": False})
+        else:
+            opts["format"] = self._build_video_format_selector(req)
+            opts["merge_output_format"] = req.format
+
+            if proc.subtitle_mode != "off":
+                opts["writesubtitles"] = True
+                opts["writeautomaticsub"] = True
+                opts["subtitleslangs"] = [proc.subtitle_lang, f"{proc.subtitle_lang}.*"]
+                if proc.subtitle_mode == "embed" and req.format in ("mp4", "mkv"):
+                    postprocessors.append({"key": "FFmpegEmbedSubtitle"})
+                elif proc.subtitle_mode in ("srt", "vtt"):
+                    postprocessors.append({"key": "FFmpegSubtitlesConvertor", "format": proc.subtitle_mode})
+
             if req.embed_metadata:
                 postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
-        else:  # mp4
-            if req.video_quality == "best":
-                opts["format"] = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
-            else:
-                h = req.video_quality
-                opts["format"] = (
-                    f"bestvideo[height<={h}][ext=mp4]+bestaudio[ext=m4a]/"
-                    f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
-                )
-            opts["merge_output_format"] = "mp4"
-            if req.embed_metadata:
-                postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
+            if req.embed_thumbnail and include_thumbnail and req.format in ("mp4", "mkv"):
+                opts["writethumbnail"] = True
+                postprocessors.append({"key": "EmbedThumbnail"})
+
+            # Custom metadata overrides & audio options for video
+            ff_meta_args = self._build_ffmpeg_args(req, include_audio_filters=False)
+            if ff_meta_args:
+                opts["postprocessor_args"] = {"Metadata": ff_meta_args}
+
+            if proc.split_chapters:
+                postprocessors.append({"key": "FFmpegSplitChapters", "force_keyframes": False})
 
         if postprocessors:
             opts["postprocessors"] = postprocessors
+
         if COOKIES_FILE and Path(COOKIES_FILE).is_file():
             opts["cookiefile"] = COOKIES_FILE
         return opts
 
-    def _find_output_artifact(self, item_dir: Path, expected_ext: str) -> Optional[Path]:
+    def _find_output_artifacts(self, item_dir: Path, expected_ext: str, split_chapters: bool) -> list[Path]:
+        ignored_ext = (".part", ".ytdl", ".webp", ".jpg", ".jpeg", ".png", ".json", ".description")
         candidates = [
-            p
-            for p in item_dir.iterdir()
-            if p.is_file() and not p.name.endswith((".part", ".ytdl", ".webp", ".jpg", ".jpeg", ".png"))
+            p for p in item_dir.iterdir()
+            if p.is_file() and not p.name.endswith(ignored_ext)
         ]
         if not candidates:
-            return None
+            return []
         matching = [p for p in candidates if p.suffix.lower() == f".{expected_ext}"]
+        if split_chapters and len(matching) > 1:
+            matching.sort(key=lambda p: p.name)
+            return matching
         pool = matching or candidates
         pool.sort(key=lambda p: p.stat().st_size, reverse=True)
-        return pool[0]
+        main_file = pool[0]
+        # Include sidecar .srt / .vtt files when requested
+        sidecars = [p for p in candidates if p.suffix.lower() in (".srt", ".vtt") and p != main_file]
+        return [main_file, *sidecars]
 
     def _run_job(self, job_id: str) -> None:
         with self._lock:
@@ -641,9 +1060,9 @@ class DownloadManager:
             rec.state.updated_at = time.time()
             req = rec.request
             total = len(rec.state.items)
-            pad_width = len(str(total))
+            pad_width = max(len(str(total)), 2)
 
-        downloaded_files: list[tuple[int, Path]] = []
+        downloaded_entries: list[tuple[int, Path]] = []
 
         for idx, item in enumerate(rec.state.items):
             if rec.cancel_event.is_set():
@@ -651,7 +1070,6 @@ class DownloadManager:
 
             item_dir = rec.work_dir / f"item_{idx:03d}"
             item_dir.mkdir(parents=True, exist_ok=True)
-            prefix = f"{idx + 1:0{pad_width}d}" if total > 1 else ""
 
             with self._lock:
                 item.status = "downloading"
@@ -690,46 +1108,46 @@ class DownloadManager:
                         self._recalc_progress(rec)
 
             try:
-                opts = self._build_ydl_opts(req, item_dir, prefix, progress_hook, pp_hook, include_thumbnail=True)
+                opts = self._build_ydl_opts(req, item_dir, idx + 1, pad_width, progress_hook, pp_hook, include_thumbnail=True)
                 try:
                     with yt_dlp.YoutubeDL(opts) as ydl:
                         ydl.download([item.url])
                 except DownloadCancelled:
                     raise
                 except yt_dlp.utils.DownloadError:
-                    # Retry MP3 without thumbnail embedding if cover art conversion failed
-                    if req.format == "mp3" and req.embed_metadata:
-                        artifact_check = self._find_output_artifact(item_dir, "mp3")
-                        if artifact_check is None:
-                            for old in item_dir.iterdir():
-                                if old.is_file() and old.suffix.lower() in (".webp", ".jpg", ".jpeg", ".png"):
-                                    old.unlink(missing_ok=True)
-                            retry_opts = self._build_ydl_opts(
-                                req, item_dir, prefix, progress_hook, pp_hook, include_thumbnail=False
-                            )
-                            with yt_dlp.YoutubeDL(retry_opts) as ydl:
-                                ydl.download([item.url])
-                        else:
-                            logger.warning("Thumbnail embed failed for %s; using converted MP3.", item.id)
+                    if req.embed_thumbnail and not self._find_output_artifacts(item_dir, req.format, req.options.split_chapters):
+                        for old in item_dir.iterdir():
+                            if old.is_file() and old.suffix.lower() in (".webp", ".jpg", ".jpeg", ".png"):
+                                old.unlink(missing_ok=True)
+                        retry_opts = self._build_ydl_opts(
+                            req, item_dir, idx + 1, pad_width, progress_hook, pp_hook, include_thumbnail=False
+                        )
+                        with yt_dlp.YoutubeDL(retry_opts) as ydl:
+                            ydl.download([item.url])
                     else:
                         raise
 
-                artifact = self._find_output_artifact(item_dir, req.format)
-                if not artifact:
+                artifacts = self._find_output_artifacts(item_dir, req.format, req.options.split_chapters)
+                if not artifacts:
                     raise ExtractionError("Output file was not produced after conversion.")
 
-                size = artifact.stat().st_size
+                # Apply optional fade-out or video speed transform
+                primary = self._apply_video_post_effects(artifacts[0], req)
+                artifacts[0] = primary
+
+                total_size = sum(a.stat().st_size for a in artifacts)
                 with self._lock:
                     cur = rec.state.items[idx]
                     cur.status = "done"
                     cur.progress = 100.0
                     cur.speed = None
                     cur.eta = None
-                    cur.file_name = artifact.name
-                    cur.file_size = size
-                    rec.item_paths[idx] = artifact
+                    cur.file_name = primary.name
+                    cur.file_size = total_size
+                    rec.item_paths[idx] = primary
                     self._recalc_progress(rec)
-                downloaded_files.append((idx, artifact))
+                for art in artifacts:
+                    downloaded_entries.append((idx, art))
 
             except DownloadCancelled:
                 with self._lock:
@@ -761,7 +1179,7 @@ class DownloadManager:
                 rec.state.updated_at = time.time()
             return
 
-        if not downloaded_files:
+        if not downloaded_entries:
             with self._lock:
                 rec.state.status = "failed"
                 if total == 1 and rec.state.items[0].error:
@@ -771,9 +1189,9 @@ class DownloadManager:
                 rec.state.updated_at = time.time()
             return
 
-        # Package output: single file directly, or ZIP for 2+ files
-        if len(downloaded_files) == 1 and total == 1:
-            _, single_path = downloaded_files[0]
+        # Serve single artifact directly; otherwise bundle into ZIP
+        if len(downloaded_entries) == 1 and total == 1:
+            _, single_path = downloaded_entries[0]
             with self._lock:
                 rec.output_path = single_path
                 rec.state.output_file_name = single_path.name
@@ -791,12 +1209,13 @@ class DownloadManager:
 
         zip_name = f"{zip_stem}.zip"
         zip_path = rec.work_dir / zip_name
-        compression = zipfile.ZIP_DEFLATED if req.format == "wav" else zipfile.ZIP_STORED
+        use_deflate = req.options.zip_compression == "deflate" or req.format == "wav"
+        compression = zipfile.ZIP_DEFLATED if use_deflate else zipfile.ZIP_STORED
 
         try:
             used_names: set[str] = set()
             with zipfile.ZipFile(zip_path, mode="w", compression=compression, allowZip64=True) as zf:
-                for _, fpath in downloaded_files:
+                for _, fpath in downloaded_entries:
                     arcname = fpath.name
                     if arcname in used_names:
                         stem = fpath.stem

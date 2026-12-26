@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,9 +9,11 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171614'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M8 24h16' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E"
   />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#171614" />
   <meta
     name="description"
-    content="Download complete YouTube playlists, selective videos, or single links in MP3, WAV, or MP4 with live progress tracking and quality controls."
+    content="Download complete YouTube playlists, batch links, or selective videos in MP3, WAV, FLAC, M4A, OPUS, MP4, WEBM, or MKV with trimming, subtitles, SponsorBlock, presets, and live progress."
   />
   <link rel="canonical" href="https://download.privacy360.online/" />
   <meta property="og:type" content="website" />
@@ -19,13 +21,13 @@
   <meta property="og:title" content="Downloadbox — YouTube Video &amp; Playlist Downloader" />
   <meta
     property="og:description"
-    content="Download complete YouTube playlists, selective videos, or single links in MP3, WAV, or MP4."
+    content="Save complete YouTube playlists or individual videos in MP3, WAV, FLAC, M4A, OPUS, MP4, WEBM, or MKV."
   />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Downloadbox — YouTube Video &amp; Playlist Downloader" />
   <meta
     name="twitter:description"
-    content="Save complete YouTube playlists or individual videos in MP3, WAV, or MP4."
+    content="Save complete YouTube playlists or selective videos in 8 audio & video formats."
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -50,10 +52,36 @@
       </a>
 
       <div class="topbar-meta">
-        <span class="engine-status" id="engine-status" title="Backend media engine status">
+        <button type="button" class="engine-status engine-btn" id="open-stats-btn" title="Server status &amp; disk health">
           <span class="status-dot" id="engine-status-dot"></span>
-          <span id="engine-status-text">Checking engine…</span>
-        </span>
+          <span id="engine-status-text">Checking…</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="open-history-btn" title="Recent lookup history" aria-label="Recent lookup history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="open-shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="theme-toggle-btn" title="Toggle theme (D)" aria-label="Toggle light/dark theme">
+          <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <svg id="theme-icon-sun" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </button>
+
         <button type="button" class="text-btn" id="jump-queue-btn" hidden>
           Queue <span class="count-chip" id="queue-count-chip">0</span>
         </button>
@@ -64,13 +92,22 @@
       <section class="hero" aria-labelledby="hero-title">
         <h1 id="hero-title">Save YouTube videos &amp; playlists, your way.</h1>
         <p class="hero-subtitle">
-          Paste any video or playlist link to download the complete collection or pick exact tracks in
-          <strong>MP3</strong>, <strong>WAV</strong>, or <strong>MP4</strong>.
+          Download complete playlists, batch URLs, or selective videos in
+          <strong>MP3</strong>, <strong>WAV</strong>, <strong>FLAC</strong>, <strong>M4A</strong>, <strong>OPUS</strong>, <strong>MP4</strong>, <strong>WEBM</strong>, or <strong>MKV</strong>.
         </p>
+
+        <div class="input-mode-tabs" role="tablist" aria-label="Input mode">
+          <button type="button" class="input-tab is-active" role="tab" aria-selected="true" id="tab-single-btn">
+            Single / Playlist URL
+          </button>
+          <button type="button" class="input-tab" role="tab" aria-selected="false" id="tab-batch-btn">
+            Batch URLs (up to 20)
+          </button>
+        </div>
 
         <form class="url-form" id="inspect-form" novalidate>
           <label class="sr-only" for="url-input">YouTube video or playlist URL</label>
-          <div class="url-input-wrap">
+          <div class="url-input-wrap" id="single-url-wrap">
             <span class="input-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
@@ -84,15 +121,10 @@
               inputmode="url"
               autocomplete="off"
               spellcheck="false"
-              placeholder="https://www.youtube.com/playlist?list=... or video link"
-              required
+              placeholder="Paste or drop a YouTube video, Shorts, Music, or playlist link…"
             />
-            <button type="button" class="inline-action-btn" id="clear-url-btn" hidden aria-label="Clear URL">
-              Clear
-            </button>
-            <button type="button" class="inline-action-btn" id="paste-url-btn" aria-label="Paste URL from clipboard">
-              Paste
-            </button>
+            <button type="button" class="inline-action-btn" id="clear-url-btn" hidden aria-label="Clear URL">Clear</button>
+            <button type="button" class="inline-action-btn" id="paste-url-btn" aria-label="Paste URL from clipboard">Paste</button>
           </div>
           <button type="submit" class="btn btn-primary btn-inspect" id="inspect-btn">
             <span class="btn-label">Fetch link</span>
@@ -100,9 +132,37 @@
           </button>
         </form>
 
-        <p class="hero-note">
-          Supports youtube.com, music.youtube.com, Shorts, and youtu.be · Up to 200 videos per playlist
-        </p>
+        <form class="batch-form" id="batch-form" hidden novalidate>
+          <label class="sr-only" for="batch-urls-input">Paste multiple YouTube URLs, one per line</label>
+          <textarea
+            id="batch-urls-input"
+            rows="4"
+            spellcheck="false"
+            placeholder="Paste up to 20 YouTube URLs (one per line)&#10;https://www.youtube.com/watch?v=...&#10;https://youtu.be/..."
+          ></textarea>
+          <div class="batch-actions">
+            <span class="batch-count mono" id="batch-count">0 URLs</span>
+            <div class="batch-btns">
+              <button type="button" class="btn btn-ghost btn-sm" id="clear-batch-btn">Clear</button>
+              <button type="submit" class="btn btn-primary btn-sm btn-inspect" id="inspect-batch-btn">
+                <span class="btn-label">Fetch batch</span>
+                <span class="btn-spinner" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div class="hero-options-row">
+          <label class="check-inline compact-check" for="auto-fetch-checkbox">
+            <input type="checkbox" id="auto-fetch-checkbox" />
+            <span class="check-box" aria-hidden="true"></span>
+            <span>Auto-fetch on paste</span>
+          </label>
+          <span class="meta-sep">·</span>
+          <span>Tracking params cleaned automatically</span>
+          <span class="meta-sep">·</span>
+          <button type="button" class="hero-link-btn" id="open-guide-btn">Formats &amp; Privacy</button>
+        </div>
 
         <div class="alert alert-error" id="error-banner" role="alert" hidden>
           <span class="alert-text" id="error-text"></span>
@@ -111,7 +171,7 @@
 
         <div class="alert alert-warn" id="ffmpeg-warning" role="status" hidden>
           <span class="alert-text">
-            <strong>ffmpeg</strong> was not detected on the server. MP3/WAV conversion and high-resolution MP4 merging require ffmpeg.
+            <strong>ffmpeg</strong> was not detected on the server. Audio conversion and high-resolution video merging require ffmpeg.
           </span>
         </div>
       </section>
@@ -137,81 +197,320 @@
               <span class="mono" id="source-meta-count">0 items</span>
               <span class="meta-sep">·</span>
               <span class="mono" id="source-meta-duration">—</span>
+              <span class="live-badge" id="source-live-badge" hidden>LIVE</span>
             </div>
             <h2 class="source-title" id="source-title">Untitled</h2>
             <p class="source-uploader" id="source-uploader"></p>
           </div>
 
-          <div class="mode-toggle" id="mode-toggle" role="group" aria-label="Link inspection mode" hidden>
-            <button type="button" class="mode-btn" id="mode-playlist-btn" data-mode="playlist">
-              Full playlist
-            </button>
-            <button type="button" class="mode-btn" id="mode-video-btn" data-mode="video">
-              Single video
-            </button>
+          <div class="source-actions">
+            <div class="mode-toggle" id="mode-toggle" role="group" aria-label="Link inspection mode" hidden>
+              <button type="button" class="mode-btn" id="mode-playlist-btn" data-mode="playlist">Full playlist</button>
+              <button type="button" class="mode-btn" id="mode-video-btn" data-mode="video">Single video</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-xs" id="share-link-btn" title="Copy shareable Downloadbox link">Share link</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="open-details-btn" hidden>Details &amp; Chapters</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="open-subs-btn" hidden>Transcript</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="download-thumb-btn" hidden>Thumbnail</button>
+            <div class="dropdown-wrap" id="export-playlist-wrap">
+              <select class="select-compact" id="export-playlist-select" aria-label="Export playlist">
+                <option value="">Export list…</option>
+                <option value="csv">CSV spreadsheet</option>
+                <option value="json">JSON metadata</option>
+                <option value="m3u8">M3U8 playlist</option>
+                <option value="txt">Plain URL list</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <!-- Output Format & Quality Console -->
+        <div class="batch-errors-note" id="batch-errors-note" hidden></div>
+
+        <!-- Output Format, Quality & Presets Console -->
         <div class="format-console" aria-label="Download format options">
-          <div class="format-group">
-            <span class="control-label">Format</span>
-            <div class="format-segmented" role="radiogroup" aria-label="Output format" id="format-selector">
-              <button
-                type="button"
-                class="format-option is-active"
-                role="radio"
-                aria-checked="true"
-                data-format="mp3"
-                id="format-mp3-btn"
-              >
-                <span class="fmt-name">MP3</span>
-                <span class="fmt-desc">Audio</span>
-              </button>
-              <button
-                type="button"
-                class="format-option"
-                role="radio"
-                aria-checked="false"
-                data-format="wav"
-                id="format-wav-btn"
-              >
-                <span class="fmt-name">WAV</span>
-                <span class="fmt-desc">Lossless</span>
-              </button>
-              <button
-                type="button"
-                class="format-option"
-                role="radio"
-                aria-checked="false"
-                data-format="mp4"
-                id="format-mp4-btn"
-              >
-                <span class="fmt-name">MP4</span>
-                <span class="fmt-desc">Video</span>
-              </button>
+          <div class="format-row-top">
+            <div class="format-group">
+              <span class="control-label">Audio formats</span>
+              <div class="format-segmented" role="radiogroup" aria-label="Output format" id="format-selector-audio">
+                <button type="button" class="format-option is-active" role="radio" aria-checked="true" data-format="mp3" id="format-mp3-btn">
+                  <span class="fmt-name">MP3</span>
+                </button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="wav" id="format-wav-btn">
+                  <span class="fmt-name">WAV</span>
+                </button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="flac" id="format-flac-btn">
+                  <span class="fmt-name">FLAC</span>
+                </button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="m4a" id="format-m4a-btn">
+                  <span class="fmt-name">M4A</span>
+                </button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="opus" id="format-opus-btn">
+                  <span class="fmt-name">OPUS</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="format-group">
+              <span class="control-label">Video formats</span>
+              <div class="format-segmented" role="radiogroup" aria-label="Video output format" id="format-selector-video">
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="mp4" id="format-mp4-btn">
+                  <span class="fmt-name">MP4</span>
+                </button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="webm" id="format-webm-btn">
+                  <span class="fmt-name">WEBM</span>
+                </button>
+                <button type="button" class="format-option" role="radio" aria-checked="false" data-format="mkv" id="format-mkv-btn">
+                  <span class="fmt-name">MKV</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div class="format-group format-quality-group">
-            <label class="control-label" for="quality-select" id="quality-label">Audio bitrate</label>
-            <select id="quality-select" class="select-input">
-              <option value="320">320 kbps · High</option>
-              <option value="192" selected>192 kbps · Standard</option>
-              <option value="128">128 kbps · Compact</option>
-            </select>
-            <div class="wav-spec" id="wav-spec" hidden>
-              <span class="mono">PCM · 44.1 kHz · 16-bit Stereo</span>
+          <div class="format-row-bottom">
+            <div class="format-group">
+              <label class="control-label" for="quality-select" id="quality-label">Audio bitrate</label>
+              <select id="quality-select" class="select-input"></select>
+              <div class="wav-spec" id="wav-spec" hidden>
+                <span class="mono">Uncompressed Lossless</span>
+              </div>
+            </div>
+
+            <div class="format-group">
+              <label class="control-label" for="preset-select">Preset</label>
+              <div class="preset-row">
+                <select id="preset-select" class="select-input">
+                  <option value="">Custom settings</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-xs" id="save-preset-btn" title="Save current settings as preset">Save</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="delete-preset-btn" hidden title="Delete selected custom preset">Del</button>
+              </div>
+            </div>
+
+            <div class="format-group estimate-group">
+              <span class="control-label">Est. size</span>
+              <div class="estimate-box">
+                <strong class="mono" id="estimate-total">—</strong>
+                <span class="mono" id="estimate-rate"></span>
+              </div>
             </div>
           </div>
 
-          <div class="format-group format-extra-group">
-            <span class="control-label">Options</span>
-            <label class="check-inline" for="embed-metadata-checkbox">
+          <div class="advanced-bar">
+            <label class="check-inline compact-check" for="embed-metadata-checkbox">
               <input type="checkbox" id="embed-metadata-checkbox" checked />
               <span class="check-box" aria-hidden="true"></span>
-              <span id="embed-metadata-label">Embed metadata &amp; cover</span>
+              <span>Embed metadata</span>
             </label>
+            <label class="check-inline compact-check" for="embed-thumb-checkbox">
+              <input type="checkbox" id="embed-thumb-checkbox" checked />
+              <span class="check-box" aria-hidden="true"></span>
+              <span>Embed cover art</span>
+            </label>
+            <label class="check-inline compact-check" for="auto-download-checkbox">
+              <input type="checkbox" id="auto-download-checkbox" />
+              <span class="check-box" aria-hidden="true"></span>
+              <span>Auto-save when ready</span>
+            </label>
+
+            <button type="button" class="adv-toggle-btn" id="toggle-advanced-btn" aria-expanded="false" aria-controls="advanced-drawer">
+              <span>Advanced studio options</span>
+              <span class="adv-active-count mono" id="adv-active-count" hidden>0</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Expandable Studio Options Drawer -->
+          <div class="advanced-drawer" id="advanced-drawer" hidden>
+            <div class="adv-grid">
+              <div class="adv-card">
+                <h3>Audio &amp; Effects</h3>
+                <div class="adv-fields">
+                  <label class="field">
+                    <span>Sample rate</span>
+                    <select id="opt-sample-rate" class="select-compact">
+                      <option value="44100" selected>44.1 kHz (CD)</option>
+                      <option value="48000">48 kHz (Studio)</option>
+                      <option value="22050">22.05 kHz (Voice)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Channels</span>
+                    <select id="opt-channels" class="select-compact">
+                      <option value="stereo" selected>Stereo</option>
+                      <option value="mono">Mono (smaller)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Speed</span>
+                    <select id="opt-speed" class="select-compact">
+                      <option value="0.75">0.75× Slower</option>
+                      <option value="1" selected>1× Normal</option>
+                      <option value="1.25">1.25× Faster</option>
+                      <option value="1.5">1.5× Faster</option>
+                      <option value="1.75">1.75× Faster</option>
+                      <option value="2">2× Double</option>
+                    </select>
+                  </label>
+                  <div class="field-pair">
+                    <label class="field">
+                      <span>Fade in (s)</span>
+                      <input type="number" id="opt-fade-in" class="tool-input mono" min="0" max="30" step="0.5" value="0" />
+                    </label>
+                    <label class="field">
+                      <span>Fade out (s)</span>
+                      <input type="number" id="opt-fade-out" class="tool-input mono" min="0" max="30" step="0.5" value="0" />
+                    </label>
+                  </div>
+                  <label class="check-inline compact-check" for="opt-normalize">
+                    <input type="checkbox" id="opt-normalize" />
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span>Loudness normalize (EBU R128)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="adv-card">
+                <h3>Video &amp; Trim</h3>
+                <div class="adv-fields">
+                  <label class="field">
+                    <span>Video codec preference</span>
+                    <select id="opt-video-codec" class="select-compact">
+                      <option value="auto" selected>Auto (Best)</option>
+                      <option value="h264">H.264 (Max compatibility)</option>
+                      <option value="vp9_av1">VP9 / AV1 (Smaller size)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Frame rate cap</span>
+                    <select id="opt-fps-cap" class="select-compact">
+                      <option value="best" selected>Best available (up to 60fps)</option>
+                      <option value="30">Cap at 30fps</option>
+                    </select>
+                  </label>
+                  <div class="field-pair">
+                    <label class="field">
+                      <span>Trim start</span>
+                      <input type="text" id="opt-trim-start" class="tool-input mono" placeholder="0:00" />
+                    </label>
+                    <label class="field">
+                      <span>Trim end</span>
+                      <input type="text" id="opt-trim-end" class="tool-input mono" placeholder="End" />
+                    </label>
+                  </div>
+                  <label class="check-inline compact-check" for="opt-split-chapters">
+                    <input type="checkbox" id="opt-split-chapters" />
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span>Split into files by chapters</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="adv-card">
+                <h3>Subtitles &amp; SponsorBlock</h3>
+                <div class="adv-fields">
+                  <div class="field-pair">
+                    <label class="field">
+                      <span>Subtitles</span>
+                      <select id="opt-sub-mode" class="select-compact">
+                        <option value="off" selected>Off</option>
+                        <option value="embed">Embed (MP4/MKV)</option>
+                        <option value="srt">Sidecar .srt</option>
+                        <option value="vtt">Sidecar .vtt</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Language</span>
+                      <select id="opt-sub-lang" class="select-compact">
+                        <option value="en" selected>English (en)</option>
+                        <option value="hi">Hindi (hi)</option>
+                        <option value="es">Spanish (es)</option>
+                        <option value="fr">French (fr)</option>
+                        <option value="de">German (de)</option>
+                        <option value="ja">Japanese (ja)</option>
+                        <option value="pt">Portuguese (pt)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <span class="field-sub-label">Remove SponsorBlock segments</span>
+                  <div class="chip-group" id="sponsorblock-chips">
+                    <label class="chip-check"><input type="checkbox" value="sponsor" /><span>Sponsor</span></label>
+                    <label class="chip-check"><input type="checkbox" value="intro" /><span>Intro</span></label>
+                    <label class="chip-check"><input type="checkbox" value="outro" /><span>Outro</span></label>
+                    <label class="chip-check"><input type="checkbox" value="selfpromo" /><span>Self-promo</span></label>
+                    <label class="chip-check"><input type="checkbox" value="interaction" /><span>Reminders</span></label>
+                    <label class="chip-check"><input type="checkbox" value="preview" /><span>Preview</span></label>
+                    <label class="chip-check"><input type="checkbox" value="filler" /><span>Filler</span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="adv-card">
+                <h3>Naming, Tags &amp; Alerts</h3>
+                <div class="adv-fields">
+                  <label class="field">
+                    <span>Filename template</span>
+                    <select id="opt-filename-template" class="select-compact">
+                      <option value="{index} - {title}" selected>01 - Title</option>
+                      <option value="{title} - {channel}">Title - Channel</option>
+                      <option value="{channel} - {title}">Channel - Title</option>
+                      <option value="{index}. {title} [{id}]">01. Title [ID]</option>
+                      <option value="{upload_date} - {title}">YYYYMMDD - Title</option>
+                    </select>
+                  </label>
+                  <div class="filename-preview mono" id="filename-preview">01 - Track Title.mp3</div>
+                  <div class="field-pair">
+                    <label class="field">
+                      <span>ZIP name</span>
+                      <input type="text" id="opt-zip-name" class="tool-input" placeholder="Auto" />
+                    </label>
+                    <label class="field">
+                      <span>ZIP mode</span>
+                      <select id="opt-zip-compression" class="select-compact">
+                        <option value="store" selected>Fast (Store)</option>
+                        <option value="deflate">Max (Deflate)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="field-pair">
+                    <label class="field">
+                      <span>Artist override</span>
+                      <input type="text" id="opt-meta-artist" class="tool-input" placeholder="Optional" />
+                    </label>
+                    <label class="field">
+                      <span>Album override</span>
+                      <input type="text" id="opt-meta-album" class="tool-input" placeholder="Optional" />
+                    </label>
+                  </div>
+                  <div class="field-pair">
+                    <label class="field">
+                      <span>Year</span>
+                      <input type="text" id="opt-meta-year" class="tool-input mono" placeholder="2026" maxlength="10" />
+                    </label>
+                    <label class="field">
+                      <span>Genre</span>
+                      <input type="text" id="opt-meta-genre" class="tool-input" placeholder="Optional" />
+                    </label>
+                  </div>
+                  <div class="alert-prefs">
+                    <label class="check-inline compact-check" for="opt-sound-chime">
+                      <input type="checkbox" id="opt-sound-chime" checked />
+                      <span class="check-box" aria-hidden="true"></span>
+                      <span>Completion chime</span>
+                    </label>
+                    <label class="check-inline compact-check" for="opt-desktop-notify">
+                      <input type="checkbox" id="opt-desktop-notify" />
+                      <span class="check-box" aria-hidden="true"></span>
+                      <span>Browser notification</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="adv-footer">
+              <button type="button" class="btn btn-ghost btn-xs" id="reset-advanced-btn">Reset advanced options</button>
+            </div>
           </div>
         </div>
 
@@ -223,30 +522,33 @@
               <span class="check-box" aria-hidden="true"></span>
               <span>Select all</span>
             </label>
+            <button type="button" class="btn btn-ghost btn-xs" id="invert-selection-btn">Invert</button>
             <span class="selection-stat mono" id="selection-stat">0 of 0 selected</span>
           </div>
 
           <div class="toolbar-right" id="playlist-tools">
+            <select id="duration-filter-select" class="select-compact" aria-label="Filter by duration">
+              <option value="all">Any length</option>
+              <option value="short">&lt; 4 min</option>
+              <option value="medium">4–20 min</option>
+              <option value="long">&gt; 20 min</option>
+            </select>
+            <select id="sort-select" class="select-compact" aria-label="Sort playlist">
+              <option value="index">Original order</option>
+              <option value="title-asc">Title A–Z</option>
+              <option value="title-desc">Title Z–A</option>
+              <option value="dur-asc">Shortest first</option>
+              <option value="dur-desc">Longest first</option>
+              <option value="channel">Channel A–Z</option>
+            </select>
             <div class="range-picker">
               <label class="sr-only" for="range-input">Select track range</label>
-              <input
-                type="text"
-                id="range-input"
-                class="tool-input mono"
-                placeholder="Range e.g. 1-5, 8"
-                autocomplete="off"
-              />
-              <button type="button" class="btn btn-secondary btn-xs" id="apply-range-btn">Select</button>
+              <input type="text" id="range-input" class="tool-input mono" placeholder="Range e.g. 1-5, 8" autocomplete="off" />
+              <button type="button" class="btn btn-secondary btn-xs" id="apply-range-btn">Pick</button>
             </div>
             <div class="filter-wrap">
-              <label class="sr-only" for="filter-input">Filter videos by title or channel</label>
-              <input
-                type="search"
-                id="filter-input"
-                class="tool-input"
-                placeholder="Filter videos…  (/)"
-                autocomplete="off"
-              />
+              <label class="sr-only" for="filter-input">Filter videos</label>
+              <input type="search" id="filter-input" class="tool-input" placeholder="Filter… (/)" autocomplete="off" />
             </div>
           </div>
         </div>
@@ -254,7 +556,8 @@
         <!-- Track List -->
         <div class="track-list" id="track-list" role="list"></div>
         <div class="empty-filter" id="empty-filter" hidden>
-          No videos match your filter. <button type="button" class="link-btn" id="reset-filter-btn">Clear filter</button>
+          No videos match your current filters.
+          <button type="button" class="link-btn" id="reset-filter-btn">Reset filters</button>
         </div>
       </section>
 
@@ -263,11 +566,17 @@
         <div class="queue-header">
           <div>
             <h2 id="queue-heading">Downloads</h2>
-            <p class="queue-sub">Single videos save directly. Multiple selections bundle cleanly into a ZIP archive.</p>
+            <p class="queue-sub">Single files save directly; multi-track selections bundle into a ZIP archive. Files auto-expire after 1 hour.</p>
           </div>
-          <button type="button" class="btn btn-ghost btn-xs" id="clear-finished-btn" hidden>
-            Clear finished
-          </button>
+          <div class="queue-controls">
+            <div class="queue-filter-tabs" role="tablist" aria-label="Filter downloads" id="queue-filter-tabs">
+              <button type="button" class="qtab is-active" data-filter="all">All</button>
+              <button type="button" class="qtab" data-filter="active">Active</button>
+              <button type="button" class="qtab" data-filter="ready">Ready</button>
+              <button type="button" class="qtab" data-filter="failed">Failed</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="clear-finished-btn" hidden>Clear finished</button>
+          </div>
         </div>
         <div class="job-list" id="job-list"></div>
       </section>
@@ -295,9 +604,20 @@
     </div>
 
     <footer class="footer">
-      <span>Downloadbox · Private sessions &amp; automatic file cleanup · Powered by yt-dlp &amp; ffmpeg</span>
+      <span>Downloadbox · download.privacy360.online · Private sessions &amp; auto-cleanup</span>
       <span class="mono" id="footer-versions"></span>
     </footer>
+  </div>
+
+  <!-- Modals -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" id="modal-dialog">
+      <div class="modal-head">
+        <h3 id="modal-title">Modal</h3>
+        <button type="button" class="alert-close" id="modal-close-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

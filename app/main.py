@@ -273,6 +273,11 @@ def robots_txt() -> PlainTextResponse:
     )
 
 
+@app.get("/ads.txt", include_in_schema=False)
+def ads_txt() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "ads.txt"), media_type="text/plain")
+
+
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml() -> Response:
     xml = (
